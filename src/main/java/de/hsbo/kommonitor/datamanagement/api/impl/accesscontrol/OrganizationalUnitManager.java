@@ -211,23 +211,7 @@ public class OrganizationalUnitManager {
             units = organizationalUnitRepository.findAll().stream();
         } else {
             LOG.debug("user is not admin - retrieving organizationalUnits in same mandants from db");
-            units = provider.getGroupNames().stream()
-                    .map(name -> {
-                        try {
-                            LOG.debug("User has access to mandant: {}", name);
-                            // Get Mandant of the user by checking group->getMandant()
-                            String keycloakIdentifier = keycloakAdminService.getGroupByName(name).getId();
-                            OrganizationalUnitEntity unit = organizationalUnitRepository.findByKeycloakId(UUID.fromString(keycloakIdentifier));
-                            if (unit == null) {
-                                throw new RuntimeException("cannot find group by keycloak-id - possible desync!");
-                            } else {
-                                return unit.getMandant();
-                            }
-                        } catch (KeycloakException e) {
-                            throw new RuntimeException("cannot find group with name! Token may be corrupted");
-                        }
-                    })
-                    .distinct()
+            units = getMappedMandants(provider)
                     // User is allowed to see all descendants of the given mandant
                     .map(OrganizationalUnitEntity::getDescendants)
                     .flatMap(Collection::stream);
@@ -248,16 +232,7 @@ public class OrganizationalUnitManager {
             orgaOverview.setUserAdminRoles(provider.getOrganizationalUnitCreationPermissions(unit));
             return orgaOverview;
         } else {
-            Set<OrganizationalUnitEntity> mandants = provider.getGroupNames().stream()
-                    .map(name -> {
-                        // Get Mandant of the user by checking group->getMandant()
-                        try {
-                            String keycloakId = keycloakAdminService.getGroupByName(name).getId();
-                            return organizationalUnitRepository.findByKeycloakId(UUID.fromString(keycloakId)).getMandant();
-                        } catch (KeycloakException e) {
-                            throw new RuntimeException("Cannot find group with given name! Token may be corrupted");
-                        }
-                    }).collect(Collectors.toSet());
+            List<OrganizationalUnitEntity> mandants = getMappedMandants(provider).toList();
             // Retrieve OrganizationalUnit
             for (OrganizationalUnitEntity mandant : mandants) {
                 // Only search within allowed mandants
@@ -278,6 +253,22 @@ public class OrganizationalUnitManager {
                 organizationalUnitId);
         throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                 "No OrganizationalUnit exists with id " + organizationalUnitId);
+    }
+
+    private Stream<OrganizationalUnitEntity> getMappedMandants(AuthInfoProvider provider) {
+        return provider.getGroupNames().stream()
+                .map(name -> {
+                    try {
+                        String keycloakId = keycloakAdminService.getGroupByName(name).getId();
+                        return organizationalUnitRepository.findByKeycloakId(UUID.fromString(keycloakId));
+                    } catch (KeycloakException e) {
+                        throw new RuntimeException("cannot find group with name! Token may be corrupted", e);
+                    }
+                })
+                // Unrelated Keycloak memberships grant no KomMonitor tenant visibility or rights.
+                .filter(Objects::nonNull)
+                .map(OrganizationalUnitEntity::getMandant)
+                .distinct();
     }
 
     /**
