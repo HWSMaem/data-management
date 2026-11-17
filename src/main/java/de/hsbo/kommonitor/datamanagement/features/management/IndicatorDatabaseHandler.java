@@ -181,6 +181,18 @@ public class IndicatorDatabaseHandler {
 	private static String createOrOverwriteIndicatorView(String indicatorValueTableName,
 			String spatialUnitName, String mandantId) throws IOException, SQLException {
 
+        MetadataSpatialUnitsEntity unit = DatabaseHelperUtil.getSpatialUnitMetadataEntityByName(spatialUnitName, mandantId);
+        if (unit == null) {
+            throw new IllegalArgumentException("Spatial unit not found: " + spatialUnitName);
+        }
+        return createOrOverwriteIndicatorView(indicatorValueTableName, unit);
+    }
+
+    private static String createOrOverwriteIndicatorView(String indicatorValueTableName,
+            MetadataSpatialUnitsEntity spatialUnitEntity) throws IOException, SQLException {
+        if (spatialUnitEntity == null || spatialUnitEntity.getDbTableName() == null || spatialUnitEntity.getDbTableName().isBlank()) {
+            throw new IllegalArgumentException("Spatial unit has no feature table");
+        }
 		Connection jdbcConnection = null;
 		Statement statement = null;
 		String viewTableName = getViewTableNameFromValueTableName(indicatorValueTableName);
@@ -194,8 +206,6 @@ public class IndicatorDatabaseHandler {
 			 * CREATE VIEW vw_combined AS SELECT * FROM TABLE1 t1 JOIN TABLE2 t2 ON
 			 * t2.col = t1.col
 			 */
-			MetadataSpatialUnitsEntity spatialUnitEntity = DatabaseHelperUtil
-					.getSpatialUnitMetadataEntityByName(spatialUnitName, mandantId);
 			String spatialUnitsTable = spatialUnitEntity.getDbTableName();
 
 			// the correct naming of the properies/columns has to be ensured within input dataset!
@@ -272,7 +282,7 @@ public class IndicatorDatabaseHandler {
 		return viewTableName;
 	}
 
-	private static String getViewTableNameFromValueTableName(String indicatorValueTableName) {
+	public static String getViewTableNameFromValueTableName(String indicatorValueTableName) {
 		return indicatorValueTableName.split(VALUE_SUFFIX)[0] + VIEW_SUFFIX;
 	}
 
@@ -871,9 +881,9 @@ public class IndicatorDatabaseHandler {
 
 			statement = jdbcConnection.createStatement();
 			
-			String dropTableCommand = "drop view \"" + dbViewName + "\" CASCADE;";
+			String dropTableCommand = "drop view if exists \"" + dbViewName + "\" CASCADE;";
 			String valueTableName = getValueTableNameFromViewTableName(dbViewName);
-			dropTableCommand += "drop table \"" + valueTableName + "\" CASCADE";
+			dropTableCommand += "drop table if exists \"" + valueTableName + "\" CASCADE";
 			
 			// TODO check if works
 			statement.executeUpdate(dropTableCommand);
@@ -998,6 +1008,14 @@ public class IndicatorDatabaseHandler {
 //		store.dispose();
 //		
 //	}
+
+    public static String createOrReplaceIndicatorView_fromValueTableName(String valueTable, MetadataSpatialUnitsEntity spatialUnit) throws IOException, SQLException {
+        return createOrOverwriteIndicatorView(valueTable, spatialUnit);
+    }
+
+    public static String createOrReplaceIndicatorView_fromViewTableName(String viewTable, MetadataSpatialUnitsEntity spatialUnit) throws IOException, SQLException {
+        return createOrOverwriteIndicatorView(getValueTableNameFromViewTableName(viewTable), spatialUnit);
+    }
 
 	public static String createOrReplaceIndicatorView_fromValueTableName(String indicatorValueTableName, String spatialUnitName, String mandantId) throws IOException, SQLException {
 		/*
