@@ -1,6 +1,7 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.RestrictedEntity;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentBlocklist;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.PermissionEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.IndicatorSpatialUnitJoinEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataGeoresourcesEntity;
@@ -120,7 +121,7 @@ public class SpatialAccessResolver {
                 return new Resolution(ResultType.UNBESCHRAENKT, Set.of(), Set.of());
             }
             for (Grant grant : contributions) {
-                featureIds.addAll(grant.featureIds());
+                featureIds.addAll(BoundaryAssignmentBlocklist.effectiveFeatureIds(grant.id(), grant.featureIds()));
                 grantIds.add(grant.id());
             }
         }
@@ -149,7 +150,7 @@ public class SpatialAccessResolver {
             requireId(id);
             requireId(spatialUnitId);
             requireId(organizationalUnitId);
-            featureIds = Set.copyOf(featureIds);
+            featureIds = Set.copyOf(BoundaryAssignmentBlocklist.effectiveFeatureIds(id, featureIds));
             georesourceIds = Set.copyOf(georesourceIds);
         }
     }
