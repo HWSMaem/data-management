@@ -6,7 +6,6 @@ import de.hsbo.kommonitor.datamanagement.spatialaccess.baseline.BaselineRightsPr
 import org.junit.jupiter.api.*;
 import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class RightsSuiteSupport {
@@ -15,10 +14,8 @@ abstract class RightsSuiteSupport {
     RightsHarness system;
 
     @BeforeAll void startIntegratedSystem() throws Exception {
-        String adapter = System.getProperty("b3.rights.harness", "");
-        if (Boolean.getBoolean("b3.rights.required"))
-            assertFalse(adapter.isBlank(), "Rights integration requires a real b3.rights.harness adapter, never a skipped acceptance run");
-        assumeTrue(!adapter.isBlank(), "requires-grant-administration/requires-spatial-filters: active grants await the integrated Rights integration adapter");
+        String adapter = System.getProperty("b3.rights.harness", IntegratedRightsHarness.class.getName());
+        assertFalse(adapter.isBlank(), "Rights integration requires a real adapter, never a skipped acceptance run");
         system = RightsHarness.class.cast(Class.forName(adapter).getConstructor().newInstance());
         probe = new BaselineRightsProbe();
         probe.start();

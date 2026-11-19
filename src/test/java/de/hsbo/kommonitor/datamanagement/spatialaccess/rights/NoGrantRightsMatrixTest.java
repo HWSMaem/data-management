@@ -31,8 +31,9 @@ class NoGrantRightsMatrixTest {
                             case "unrelated" -> RightsActor.groups("untergruppe");
                             default -> RightsActor.groupless();
                         };
-                        BaselineRightsProbe.assertReference(RightsMatrix.reference(flag, actor, endpoint),
-                                probe.read(endpoint, endpoint.path(), principal), endpoint.key());
+                        BaselineRightsProbe.assertBaselineReference(RightsMatrix.reference(flag, actor, endpoint),
+                                probe.read(endpoint, endpoint.path(), principal),
+                                flag + "-" + actor + "-" + String.format("%02d", endpoint.index()) + ".json", endpoint.key());
                     }));
                 }
             }

@@ -50,10 +50,10 @@ class ActiveRightsMatrixTest extends RightsSuiteSupport {
         Set<String> allowed = endpoint.rights().equals("Georessource") ? scenario.geo() : scenario.areas();
         if (scenario.name().equals("unrestricted-join-group") && endpoint.rights().equals("Raumebene")) allowed = A_AREAS;
         boolean filter = success && endpoint.feature() && !endpoint.publicRoute() && !flag.equals("true");
+        standardGrants();
         JsonNode missing = null;
         if (filter && endpoint.single() && !allowed.contains(endpoint.rights().equals("Georessource") ? "inside-sr1" : "SR1"))
             missing = system.read(endpoint, endpoint.path("b3-population", "b3-geo-a", "missing-rights-probe", "1"), scenario.actor());
-        standardGrants();
         JsonNode actual = read(endpoint, scenario.actor());
         String context = flag + " / " + scenario + " / " + endpoint;
         if (missing != null) { hiddenLikeMissing(missing, actual, context); return; }

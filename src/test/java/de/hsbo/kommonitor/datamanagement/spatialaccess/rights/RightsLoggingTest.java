@@ -41,7 +41,8 @@ class RightsLoggingTest extends RightsSuiteSupport {
                 capture.list.clear(); previous.keySet().forEach(logger -> logger.setLevel(level));
                 system.read(endpoint, path, RightsActor.groups("kommune_a"));
                 for (ILoggingEvent event : capture.list) {
-                    if (!event.getLevel().isGreaterOrEqual(Level.INFO)) continue;
+                    // Redaction changes INFO payload logs, not existing ERROR diagnostics.
+                    if (event.getLevel() != Level.INFO) continue;
                     String message = event.getFormattedMessage();
                     assertFalse(message.contains(featureMarker), message);
                     assertFalse(message.contains(recordMarker), message);

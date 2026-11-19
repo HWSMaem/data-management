@@ -29,9 +29,9 @@ class RightsScenariosTest extends RightsSuiteSupport {
         reset("false");
         JsonNode control = read(endpoint, RightsActor.groups("kommune_a"));
         assertEquals(200, control.path("status").asInt());
+        create("kommune_a", List.of(), List.of("b3-geo-a"));
         JsonNode missing = endpoint.single() ? system.read(endpoint,
                 endpoint.path("b3-population", "b3-geo-a", "missing-rights-probe", "1"), RightsActor.groups("kommune_a")) : null;
-        create("kommune_a", List.of(), List.of("b3-geo-a"));
         JsonNode actual = read(endpoint, RightsActor.groups("kommune_a"));
         if (missing != null) hiddenLikeMissing(missing, actual, endpoint.key());
         else {
@@ -52,8 +52,8 @@ class RightsScenariosTest extends RightsSuiteSupport {
         JsonNode positive = system.read(endpoint, hiddenPath, actor);
         assertEquals(200, positive.path("status").asInt());
         assertEquals(Set.of(hiddenId), ids(positive.path("body")), "Probe must address an existing, readable record");
-        JsonNode missing = system.read(endpoint, endpoint.path("b3-population", "b3-geo-a", "missing-rights-probe", "999999"), actor);
         standardGrants();
+        JsonNode missing = system.read(endpoint, endpoint.path("b3-population", "b3-geo-a", "missing-rights-probe", "999999"), actor);
         hiddenLikeMissing(missing, system.read(endpoint, hiddenPath, actor), endpoint.key());
     }
 
@@ -138,7 +138,7 @@ class RightsScenariosTest extends RightsSuiteSupport {
             sql.executeUpdate("UPDATE organizationalunits SET parent='b3-parent' WHERE organizationalunitid='kreis'");
         }
         probe.entityManager().clear();
-        RightsActor actor = RightsActor.groups("b3-parent");
+        RightsActor actor = new RightsActor(List.of("b3-parent"), List.of("b3-parent.client-resources-creator"));
         JsonNode control = read(endpoint, actor);
         assertEquals(200, control.path("status").asInt());
         standardGrants();

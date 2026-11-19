@@ -28,6 +28,7 @@ public final class BaselineRightsProbe implements AutoCloseable {
     }
     public PostgisFixture database() { return baseline.harness.database; }
     public jakarta.persistence.EntityManager entityManager() { return baseline.harness.em; }
+    public jakarta.persistence.EntityManagerFactory entityManagerFactory() { return baseline.harness.factory.getObject(); }
     public Map<Class<?>, Object> beans() { return baseline.harness.beans; }
     public MockMvc mvc() { return baseline.harness.mvc; }
     public void mvc(MockMvc mvc) { baseline.harness.mvc = mvc; }
@@ -75,7 +76,11 @@ public final class BaselineRightsProbe implements AutoCloseable {
     }
 
     public static void assertReference(JsonNode expected, JsonNode actual, String route) {
-        EndpointBaselineTest.assertReference(expected, actual, route);
+        assertEquals(expected, actual, route);
+    }
+
+    public static void assertBaselineReference(JsonNode expected, JsonNode actual, String file, String route) throws Exception {
+        EndpointBaselineTest.assertReference(expected, actual, file, route);
     }
 
     @Override public void close() { baseline.stop(); }

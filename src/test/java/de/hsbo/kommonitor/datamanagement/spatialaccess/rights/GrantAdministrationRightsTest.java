@@ -49,17 +49,24 @@ class GrantAdministrationRightsTest extends RightsSuiteSupport {
     @ParameterizedTest(name = "authorized CRUD / {0}") @MethodSource("administrators")
     void authorizedAdministratorsCanCreateReplaceAndDelete(RightsActor actor) throws Exception {
         reset("false");
+        // the fixture's read-only fixture is flat and omits the tenant's self-reference.
+        // Real group creation stores both, which real tenant-scoped grant CRUD needs.
+        try (var c = probe.database().connection(); var sql = c.createStatement()) {
+            sql.executeUpdate("UPDATE organizationalunits SET mandant='kreis' WHERE organizationalunitid='kreis'");
+            sql.executeUpdate("UPDATE organizationalunits SET parent='kreis' WHERE organizationalunitid IN ('kommune_a','kommune_b','weitere')");
+        }
+        probe.entityManager().clear();
         var input = input("kommune_a", List.of("SR1", "SR2"), List.of());
         var created = system.grant("POST", GRANTS, input, actor);
         assertEquals(201, created.path("status").asInt());
         String path = GRANTS + "/" + created.path("body").path("id").asText();
         var fetched = system.grant("GET", path, null, actor);
-        assertEquals(200, fetched.path("status").asInt()); assertEquals(created.path("body"), fetched.path("body"));
+        assertEquals(200, fetched.path("status").asInt()); samePersistedGrant(created.path("body"), fetched.path("body"));
         input.set("featureIds", RightsMatrix.JSON.valueToTree(List.of("SR3")));
         var changed = system.grant("PUT", path, input, actor);
         assertEquals(200, changed.path("status").asInt());
         assertEquals(java.util.Set.of("SR3"), textSet(changed.path("body").path("featureIds")));
-        assertEquals(changed.path("body"), system.grant("GET", path, null, actor).path("body"));
+        samePersistedGrant(changed.path("body"), system.grant("GET", path, null, actor).path("body"));
         assertEquals(204, system.grant("DELETE", path, null, actor).path("status").asInt());
         assertEquals(404, system.grant("GET", path, null, actor).path("status").asInt());
     }
@@ -100,7 +107,23 @@ class GrantAdministrationRightsTest extends RightsSuiteSupport {
         assertEquals(403, viewer.path("status").asInt());
         var creator = system.grant("PUT", path, replacement, RightsActor.creator());
         assertEquals(400, creator.path("status").asInt());
-        assertEquals(existing, system.grant("GET", path, null, RightsActor.creator()).path("body"));
+        samePersistedGrant(existing, system.grant("GET", path, null, RightsActor.creator()).path("body"));
+    }
+
+    static void samePersistedGrant(JsonNode expected, JsonNode actual) {
+        ObjectNode left = expected.deepCopy(), right = actual.deepCopy();
+        for (String field : List.of("createdAt", "updatedAt")) {
+            var a = java.time.OffsetDateTime.parse(left.path(field).asText());
+            var b = java.time.OffsetDateTime.parse(right.path(field).asText());
+            assertTrue(java.time.Duration.between(a, b).abs().toNanos() <= 1000,
+                    "Only PostgreSQL timestamp microsecond precision may differ: " + field);
+            left.remove(field); right.remove(field);
+        }
+        for (String field : List.of("featureIds", "georesourceIds")) {
+            assertEquals(textSet(left.path(field)), textSet(right.path(field)), field);
+            left.remove(field); right.remove(field);
+        }
+        assertEquals(left, right);
     }
 
     static void assertSafeError(JsonNode response) {
