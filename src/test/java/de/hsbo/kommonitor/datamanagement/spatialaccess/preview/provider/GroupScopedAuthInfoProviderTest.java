@@ -52,7 +52,7 @@ class GroupScopedAuthInfoProviderTest {
         assertThrows(NoSuchElementException.class, () -> scoped.getPermissions(privateEntity));
         RestrictedEntity legacyNullEntity = resource("other", null);
         assertFalse(scoped.checkPermissions(legacyNullEntity, VIEWER));
-        assertThrows(NullPointerException.class, () -> scoped.getPermissions(legacyNullEntity));
+        assertThrows(NoSuchElementException.class, () -> scoped.getPermissions(legacyNullEntity));
     }
 
     @Test
