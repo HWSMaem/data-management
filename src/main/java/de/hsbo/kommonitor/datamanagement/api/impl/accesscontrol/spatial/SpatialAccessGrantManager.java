@@ -1,6 +1,7 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.OrganizationalUnitManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentService;
 import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetadataRepository;
@@ -8,6 +9,7 @@ import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.model.*;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,16 +25,19 @@ public class SpatialAccessGrantManager {
     private final OrganizationalUnitManager organizations;
     private final SpatialAccessLocks locks;
     private final EntityManager entityManager;
+    private final ObjectProvider<BoundaryAssignmentService> boundaryAssignments;
 
     public SpatialAccessGrantManager(SpatialAccessGrantRepository grants, SpatialUnitsMetadataRepository spatialUnits,
                                     GeoresourcesMetadataRepository georesources, OrganizationalUnitManager organizations,
-                                    SpatialAccessLocks locks, EntityManager entityManager) {
+                                    SpatialAccessLocks locks, EntityManager entityManager,
+                                    ObjectProvider<BoundaryAssignmentService> boundaryAssignments) {
         this.grants = grants;
         this.spatialUnits = spatialUnits;
         this.georesources = georesources;
         this.organizations = organizations;
         this.locks = locks;
         this.entityManager = entityManager;
+        this.boundaryAssignments = boundaryAssignments;
     }
 
     @Transactional(readOnly = true)
@@ -127,11 +132,21 @@ public class SpatialAccessGrantManager {
     protected void applySelection(SpatialAccessGrantEntity grant, SpatialAccessGrantInput input,
                                   MetadataSpatialUnitsEntity target, AuthInfoProvider provider) {
         if (input.getFeatureIds() == null) {
-            // G2/G3 own reference columns and calculation; never claim a successful assignment before integration.
-            throw SpatialAccessGrantException.invalid();
+            MetadataSpatialUnitsEntity reference = spatialUnits.findByDatasetId(input.getReferenceSpatialUnitId());
+            if (reference == null) throw SpatialAccessGrantException.invalid();
+            if (!provider.hasGlobalAdminPermissions() && !provider.checkPermissions(reference, PermissionLevelType.VIEWER)) {
+                throw SpatialAccessGrantException.forbidden();
+            }
+            boundaryAssignments.getObject().assignInput(grant, target, reference, input.getReferenceFeatureId());
+            return;
         }
         validateFeatureIds(target, input.getFeatureIds());
         grant.setFeatureIds(input.getFeatureIds());
+        grant.setReferenceSpatialUnitId(null);
+        grant.setReferenceFeatureId(null);
+        grant.setAssignmentStatus(null);
+        grant.setAssignmentComputedAt(null);
+        grant.setAssignmentMessage(null);
     }
 
     private void validateFeatureIds(MetadataSpatialUnitsEntity target, Set<String> ids) {
@@ -171,9 +186,17 @@ public class SpatialAccessGrantManager {
     }
 
     protected SpatialAccessGrantOverview overview(SpatialAccessGrantEntity grant) {
-        return new SpatialAccessGrantOverview(grant.getId(), grant.getSpatialUnitId(), grant.getOrganizationalUnitId(),
+        var result = new SpatialAccessGrantOverview(grant.getId(), grant.getSpatialUnitId(), grant.getOrganizationalUnitId(),
                 grant.getName(), new LinkedHashSet<>(grant.getFeatureIds()), grant.getGeoresourceIds(),
                 grant.getCreatedAt(), grant.getUpdatedAt());
+        if (grant.getReferenceSpatialUnitId() != null) {
+            result.referenceSpatialUnitId(grant.getReferenceSpatialUnitId())
+                    .referenceFeatureId(grant.getReferenceFeatureId())
+                    .assignmentStatus(SpatialAccessGrantOverview.AssignmentStatusEnum.fromValue(grant.getAssignmentStatus()))
+                    .assignmentComputedAt(grant.getAssignmentComputedAt())
+                    .assignmentMessage(grant.getAssignmentMessage());
+        }
+        return result;
     }
 
     private boolean canManage(de.hsbo.kommonitor.datamanagement.api.impl.RestrictedEntity target, AuthInfoProvider provider) {
