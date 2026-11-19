@@ -2,6 +2,10 @@ package de.hsbo.kommonitor.datamanagement.api.impl.indicators;
 
 import de.hsbo.kommonitor.datamanagement.api.IndicatorsApi;
 import de.hsbo.kommonitor.datamanagement.api.impl.BasePathController;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver.ResultType;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.IndicatorSpatialUnitsRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialAccessFilter;
 import de.hsbo.kommonitor.datamanagement.api.impl.database.LastModificationManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.ApiUtils;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.SimplifyGeometriesEnum;
@@ -26,6 +30,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
@@ -48,6 +54,24 @@ public class IndicatorsController extends BasePathController implements Indicato
 
     @Autowired
     private ExportManager exportManager;
+
+    @Autowired
+    private SpatialAccessGrantRepository spatialAccessGrants;
+
+    @Autowired
+    private IndicatorSpatialUnitsRepository indicatorSpatialUnits;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    /** The export fallback applies only to a resolved subset. Keep lazy grants/rights in one transaction. */
+    private boolean hasSpatialSubset(String indicatorId, String spatialUnitId, AuthInfoProvider provider) {
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        transaction.setReadOnly(true);
+        return Boolean.TRUE.equals(transaction.execute(status -> SpatialAccessFilter.indicator(
+                indicatorSpatialUnits.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId),
+                provider, SpatialAccessFilter.snapshot(spatialAccessGrants)).resultType() == ResultType.TEILMENGE));
+    }
     
     @Autowired
     private LastModificationManager lastModManager;
@@ -179,7 +203,7 @@ public class IndicatorsController extends BasePathController implements Indicato
                             SimplifyGeometriesEnum.ORIGINAL.toString(),
                             provider,
                             dataStore);
-            if (featureCollection.isEmpty()) {
+            if (featureCollection.isEmpty() && !hasSpatialSubset(indicatorId, spatialUnitId, provider)) {
                 throw new Exception(String.format("No valid features could be retrieved for indicator %s and spatial unit %s.", indicatorId, spatialUnitId));
             }
 
@@ -232,7 +256,7 @@ public class IndicatorsController extends BasePathController implements Indicato
                             dataStore,
                             provider
                     );
-            if (featureCollection.isEmpty()) {
+            if (featureCollection.isEmpty() && !hasSpatialSubset(indicatorId, spatialUnitId, provider)) {
                 throw new Exception(String.format("No valid features could be retrieved for indicator %s. and spatial unit %s for date %s-%s-%s.", indicatorId, spatialUnitId, year, month, day));
             }
 

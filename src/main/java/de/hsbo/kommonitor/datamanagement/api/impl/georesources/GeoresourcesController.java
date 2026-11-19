@@ -2,6 +2,11 @@ package de.hsbo.kommonitor.datamanagement.api.impl.georesources;
 
 import de.hsbo.kommonitor.datamanagement.api.GeoresourcesApi;
 import de.hsbo.kommonitor.datamanagement.api.impl.BasePathController;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver.ReadAccess;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver.ResultType;
+import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialAccessFilter;
 import de.hsbo.kommonitor.datamanagement.api.impl.database.LastModificationManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.ApiUtils;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.SimplifyGeometriesEnum;
@@ -27,6 +32,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
@@ -55,6 +62,30 @@ public class GeoresourcesController extends BasePathController implements Geores
 
 	@Autowired
 	private ExportManager exportManager;
+
+	@Autowired
+	private SpatialAccessGrantRepository spatialAccessGrants;
+
+	@Autowired
+	private GeoresourcesMetadataRepository georesourcesMetadata;
+
+	@Autowired
+	private SpatialAccessResolver spatialAccessResolver;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	/** Resolve explicit links and the actual rights object, never just grant existence. */
+	private boolean hasSpatialSubset(String georesourceId, AuthInfoProvider provider) {
+		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+		transaction.setReadOnly(true);
+		return Boolean.TRUE.equals(transaction.execute(status -> {
+			var resource = georesourcesMetadata.findByDatasetId(georesourceId);
+			return spatialAccessResolver.resolveGeoresource(resource, provider,
+					ReadAccess.fromProvider(resource, provider), SpatialAccessFilter.snapshot(spatialAccessGrants))
+					.resultType() == ResultType.TEILMENGE;
+		}));
+	}
 
 	@org.springframework.beans.factory.annotation.Autowired
 	public GeoresourcesController(ObjectMapper objectMapper, HttpServletRequest request) {
@@ -185,7 +216,7 @@ public class GeoresourcesController extends BasePathController implements Geores
 							provider,
 							dataStore
 					);
-			if (featureCollection.isEmpty()) {
+			if (featureCollection.isEmpty() && !hasSpatialSubset(georesourceId, provider)) {
 				throw new Exception(String.format("No valid features could be retrieved for georesource %s.", georesourceId));
 			}
 
@@ -232,7 +263,7 @@ public class GeoresourcesController extends BasePathController implements Geores
 					SimplifyGeometriesEnum.ORIGINAL.toString(),
 					provider,
 					dataStore);
-			if (featureCollection.isEmpty()) {
+			if (featureCollection.isEmpty() && !hasSpatialSubset(georesourceId, provider)) {
 				throw new Exception(String.format("No valid features could be retrieved for georesource %s for date %s-%s-%s.", georesourceId, year, month, day));
 			}
 
