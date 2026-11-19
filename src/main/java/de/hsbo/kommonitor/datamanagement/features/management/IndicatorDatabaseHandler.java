@@ -4,9 +4,11 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Comparator;
@@ -629,6 +631,35 @@ public class IndicatorDatabaseHandler {
 		}
 	}
 
+	private static void handleClose(ResultSet result, Statement stmt, Connection conn) {
+		closeDatabaseResource(result);
+		closeDatabaseResource(stmt);
+		closeDatabaseResource(conn);
+	}
+
+	private static void closeDatabaseResource(AutoCloseable resource) {
+		try {
+			if (resource != null) {
+				resource.close();
+			}
+		} catch (Exception e) {
+			LOG.error("Error while closing database resource.", e);
+		}
+	}
+
+	private static String quoteIdentifier(String identifier) {
+		return "\"" + identifier.replace("\"", "\"\"") + "\"";
+	}
+
+	private static void bindUntypedValue(PreparedStatement statement, int index, String value) throws SQLException {
+		if (value == null) {
+			statement.setNull(index, Types.OTHER);
+		} else {
+			// Let PostgreSQL infer the target column type for textual request values.
+			statement.setObject(index, value, Types.OTHER);
+		}
+	}
+
 	private static String getValueTableNameFromViewTableName(String indicatorDbViewName) {
 		return indicatorDbViewName.split(VIEW_SUFFIX)[0] + VALUE_SUFFIX;
 	}
@@ -739,7 +770,9 @@ public class IndicatorDatabaseHandler {
 	}
 
 	private static Filter createFilterForSpatialUnitId(String spatialUnitId) throws CQLException {
-		return CQL.toFilter(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + " = '" + spatialUnitId + "'");
+		FilterFactory ff = new FilterFactoryImpl();
+		return ff.equals(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
+				ff.literal(String.valueOf(spatialUnitId)));
 	}
 
 //	private static SimpleFeatureType updateSchema(SimpleFeatureType schema,
@@ -1132,12 +1165,11 @@ public class IndicatorDatabaseHandler {
 		List<IndicatorPropertiesWithoutGeomType> indicatorFeaturePropertiesWithoutGeom = new ArrayList<>();
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
+		ResultSet result = null;
 		
 		try {
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
-
-			statement = jdbcConnection.createStatement();
 			
 			Calendar cal = Calendar.getInstance();
 			// -1 in month, as month is 0-based
@@ -1147,22 +1179,19 @@ public class IndicatorDatabaseHandler {
 			String dateString = createDateStringForDbProperty(date);
 			dateString = dateString.split(DATE_PREFIX)[1];
 			
-			String whereClause = "WHERE \"" + KomMonitorFeaturePropertyConstants.VALID_START_DATE_NAME + "\"::DATE <= '" + dateString + "'::DATE AND (\"" + KomMonitorFeaturePropertyConstants.VALID_END_DATE_NAME + "\" is NULL OR \"" + KomMonitorFeaturePropertyConstants.VALID_END_DATE_NAME + "\"::DATE >= '" + dateString + "'::DATE)";
+			String whereClause = "WHERE \"" + KomMonitorFeaturePropertyConstants.VALID_START_DATE_NAME + "\"::DATE <= ?::DATE AND (\"" + KomMonitorFeaturePropertyConstants.VALID_END_DATE_NAME + "\" is NULL OR \"" + KomMonitorFeaturePropertyConstants.VALID_END_DATE_NAME + "\"::DATE >= ?::DATE)";
 			
 			String getFeaturePropertiesCommand = "SELECT * FROM \"" + indicatorViewTableName + "\" " + whereClause + ";";
 			
-			LOG.info("Created the following SQL command to retrieve indicator properties from indicator table: '{}'", getFeaturePropertiesCommand);
-			
-			ResultSet result = statement.executeQuery(getFeaturePropertiesCommand);
+			statement = jdbcConnection.prepareStatement(getFeaturePropertiesCommand);
+			statement.setString(1, dateString);
+			statement.setString(2, dateString);
+			result = statement.executeQuery();
 			
 			addPropertiesWithoutGeometry(indicatorFeaturePropertiesWithoutGeom, result);
 			
-			result.close();
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			throw e;
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(result, statement, jdbcConnection);
 		}
 
 		return indicatorFeaturePropertiesWithoutGeom;
@@ -1205,28 +1234,21 @@ public class IndicatorDatabaseHandler {
 		String indicatorValueTableName = getValueTableNameFromViewTableName(indicatorViewTableName);
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
+		ResultSet result = null;
 		
 		try {
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
 
-			statement = jdbcConnection.createStatement();
-
-			
-			String getFeaturePropertiesCommand = "SELECT * FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = '" + featureId + "';";
-			
-			LOG.info("Created the following SQL command to retrieve indicator properties from indicator table: '{}'", getFeaturePropertiesCommand);
-			
-			ResultSet result = statement.executeQuery(getFeaturePropertiesCommand);
+			String getFeaturePropertiesCommand = "SELECT * FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = ?;";
+			statement = jdbcConnection.prepareStatement(getFeaturePropertiesCommand);
+			statement.setString(1, featureId);
+			result = statement.executeQuery();
 			
 			addPropertiesWithoutGeometry(indicatorFeaturePropertiesWithoutGeom, result);
 			
-			result.close();
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			throw e;
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(result, statement, jdbcConnection);
 		}
 		return indicatorFeaturePropertiesWithoutGeom;
 	}
@@ -1237,28 +1259,22 @@ public class IndicatorDatabaseHandler {
 		String indicatorValueTableName = getValueTableNameFromViewTableName(indicatorViewTableName);
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
+		ResultSet result = null;
 		
 		try {
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
 
-			statement = jdbcConnection.createStatement();
-
-			
-			String getFeaturePropertiesCommand = "SELECT * FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = '" + featureId + " AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = '" + featureRecordId + "';";
-			
-			LOG.info("Created the following SQL command to retrieve indicator properties from indicator table: '{}'", getFeaturePropertiesCommand);
-			
-			ResultSet result = statement.executeQuery(getFeaturePropertiesCommand);
+			String getFeaturePropertiesCommand = "SELECT * FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = ? AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = ?;";
+			statement = jdbcConnection.prepareStatement(getFeaturePropertiesCommand);
+			statement.setString(1, featureId);
+			bindUntypedValue(statement, 2, featureRecordId);
+			result = statement.executeQuery();
 			
 			addPropertiesWithoutGeometry(indicatorFeaturePropertiesWithoutGeom, result);
 			
-			result.close();
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			throw e;
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(result, statement, jdbcConnection);
 		}
 
 		return indicatorFeaturePropertiesWithoutGeom;
@@ -1268,29 +1284,18 @@ public class IndicatorDatabaseHandler {
 		String indicatorValueTableName = getValueTableNameFromViewTableName(indicatorViewTableName);
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
 		
 		try {
 			// establish JDBC connection
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
 			
-			statement = jdbcConnection.createStatement();
-			
-			StringBuilder builder = new StringBuilder();
-			
-			builder.append("DELETE FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = '" + featureId + "';");
-
-			String deleteFromTableCommand = builder.toString();
-			
-			LOG.info("Send following DELETE command to database: {}", deleteFromTableCommand);
-			
-			// TODO check if works
-			statement.executeUpdate(deleteFromTableCommand);
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			throw e;
+			String deleteFromTableCommand = "DELETE FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = ?;";
+			statement = jdbcConnection.prepareStatement(deleteFromTableCommand);
+			statement.setString(1, featureId);
+			statement.executeUpdate();
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(null, statement, jdbcConnection);
 		}
 		
 	}
@@ -1300,29 +1305,19 @@ public class IndicatorDatabaseHandler {
 		String indicatorValueTableName = getValueTableNameFromViewTableName(indicatorViewTableName);
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
 		
 		try {
 			// establish JDBC connection
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
 			
-			statement = jdbcConnection.createStatement();
-			
-			StringBuilder builder = new StringBuilder();
-			
-			builder.append("DELETE FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = '" + featureId + "' AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = '" + featureRecordId + "';");
-
-			String deleteFromTableCommand = builder.toString();
-			
-			LOG.info("Send following DELETE command to database: {}", deleteFromTableCommand);
-			
-			// TODO check if works
-			statement.executeUpdate(deleteFromTableCommand);
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			throw e;
+			String deleteFromTableCommand = "DELETE FROM \"" + indicatorValueTableName + "\" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = ? AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = ?;";
+			statement = jdbcConnection.prepareStatement(deleteFromTableCommand);
+			statement.setString(1, featureId);
+			bindUntypedValue(statement, 2, featureRecordId);
+			statement.executeUpdate();
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(null, statement, jdbcConnection);
 		}
 		
 	}
@@ -1333,51 +1328,41 @@ public class IndicatorDatabaseHandler {
 		String indicatorValueTableName = getValueTableNameFromViewTableName(indicatorViewTableName);
 		
 		Connection jdbcConnection = null;
-		Statement statement = null;
+		PreparedStatement statement = null;
 		
 		try {
 			// establish JDBC connection
 			jdbcConnection = DatabaseHelperUtil.getJdbcConnection();
 			
-			statement = jdbcConnection.createStatement();
-			
 			StringBuilder builder = new StringBuilder();
 			
-			builder.append("UPDATE \"" + indicatorValueTableName + "\"  SET ");
+			builder.append("UPDATE \"" + indicatorValueTableName + "\" SET ");
 			
 			Set<Entry<String, String>> indicatorProperties = indicatorFeatureRecordData.entrySet();
 			ArrayList<Entry<String, String>> indicatorPropertiesList = Lists.newArrayList(indicatorProperties);		
 			for (int i = 0; i < indicatorPropertiesList.size(); i++) {
 				Entry<String, String> entry = indicatorPropertiesList.get(i);
-				builder.append(" \"" + entry.getKey() + "\" = ");
-				
-				if(entry.getValue() != null) {
-					builder.append(" '" + entry.getValue() + "'");
-				}
-				else {
-					builder.append(" null ");
-				}
-				
+				builder.append(quoteIdentifier(entry.getKey())).append(" = ?");
 				
 				if(i < indicatorPropertiesList.size() -1) {
 					builder.append(", ");
 				}			
 			}
 			
-			builder.append(" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = '" + featureId + "' AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = '" + featureRecordId + "';");
+			builder.append(" WHERE \"" + KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME + "\" = ? AND \"" + KomMonitorFeaturePropertyConstants.UNIQUE_FEATURE_ID_PRIMARYKEY_NAME + "\" = ?;");
 
 			String updateTableCommand = builder.toString();
 			
-			LOG.info("Send following UPDATE TABLE command to database: {}", updateTableCommand);
-			
-			// TODO check if works
-			statement.executeUpdate(updateTableCommand);
-		} catch (Exception e) {
-			handleClose(statement, jdbcConnection);
-			
-			throw e;
+			statement = jdbcConnection.prepareStatement(updateTableCommand);
+			int index = 1;
+			for (Entry<String, String> entry : indicatorPropertiesList) {
+				bindUntypedValue(statement, index++, entry.getValue());
+			}
+			statement.setString(index++, featureId);
+			bindUntypedValue(statement, index, featureRecordId);
+			statement.executeUpdate();
 		} finally{
-			handleClose(statement, jdbcConnection);
+			handleClose(null, statement, jdbcConnection);
 		}
 		
 	}
