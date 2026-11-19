@@ -250,13 +250,13 @@ public class SpatialUnitsController extends BasePathController implements Spatia
 	@PreAuthorize("isAuthorizedForEntity(#spatialUnitId, 'spatialunit', 'viewer')")
 	public ResponseEntity<byte[]> getAllSpatialUnitFeaturesById(
 			@P("spatialUnitId") String spatialUnitId,
-			String simplifyGeometries) {
+			Integer targetSrid, String simplifyGeometries) {
 		logger.info("Received request to get spatialUnit features for datasetId '{}' and simplifyGeometries parameter '{}'", spatialUnitId, simplifyGeometries);
 
 		AuthInfoProvider authInfoProvider = authInfoProviderFactory.createAuthInfoProvider();
 
 		try {
-			String geoJsonFeatures = spatialUnitsManager.getAllSpatialUnitFeatures(spatialUnitId, simplifyGeometries, authInfoProvider);
+			String geoJsonFeatures = spatialUnitsManager.getAllSpatialUnitFeatures(spatialUnitId, simplifyGeometries, authInfoProvider, targetSrid);
 			String fileName = "SpatialUnitFeatures_" + spatialUnitId + "_all.json";
 
 			HttpHeaders headers = new HttpHeaders();

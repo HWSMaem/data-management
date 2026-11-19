@@ -10,6 +10,7 @@ import org.springframework.lang.Nullable;
 import de.hsbo.kommonitor.datamanagement.model.OwnerInputType;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelInputType;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelType;
+import de.hsbo.kommonitor.datamanagement.model.SpatialAccessGrantError;
 import de.hsbo.kommonitor.datamanagement.model.SpatialUnitHierarchyInputType;
 import de.hsbo.kommonitor.datamanagement.model.SpatialUnitHierarchyMemberInputType;
 import de.hsbo.kommonitor.datamanagement.model.SpatialUnitHierarchyMembershipInputType;
@@ -43,7 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-09-18T14:29:12.482982500+02:00[Europe/Berlin]", comments = "Generator version: 7.23.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", comments = "Generator version: 7.23.0")
 @Validated
 @Tag(name = "spatial-units", description = "the SpatialUnits API")
 public interface SpatialUnitsApi {
@@ -277,7 +278,8 @@ public interface SpatialUnitsApi {
      * Delete the features/contents of the selected spatial-unit
      *
      * @param spatialUnitId the unique identifier of the spatial level (required)
-     * @return OK (status code 200)
+     * @return Zielebene besitzt Freigaben, Löschung abgewiesen (status code 409)
+     *         or OK (status code 200)
      *         or No Content (status code 204)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
@@ -288,6 +290,9 @@ public interface SpatialUnitsApi {
         description = "Delete the features/contents of the selected spatial-unit",
         tags = { "spatial-units" },
         responses = {
+            @ApiResponse(responseCode = "409", description = "Zielebene besitzt Freigaben, Löschung abgewiesen", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
+            }),
             @ApiResponse(responseCode = "200", description = "OK"),
             @ApiResponse(responseCode = "204", description = "No Content"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
@@ -299,7 +304,8 @@ public interface SpatialUnitsApi {
     )
     @RequestMapping(
         method = RequestMethod.DELETE,
-        value = SpatialUnitsApi.PATH_DELETE_SPATIAL_UNIT_BY_ID
+        value = SpatialUnitsApi.PATH_DELETE_SPATIAL_UNIT_BY_ID,
+        produces = { "application/json" }
     )
     ResponseEntity<Void> deleteSpatialUnitById(
         @Parameter(name = "spatialUnitId", description = "the unique identifier of the spatial level", required = true, in = ParameterIn.PATH) @PathVariable("spatialUnitId") String spatialUnitId
@@ -388,6 +394,7 @@ public interface SpatialUnitsApi {
      * retrieve all feature entries for all applicable periods of validity for the selected spatial unit/level (hence might contain each feature multiple times if they exist for different periods of validity)
      *
      * @param spatialUnitId the unique identifier of the spatial level (required)
+     * @param targetSrid Without this parameter the source CRS is retained. 4326 projects the authorized geometries to EPSG:4326 in longitude/latitude order. Invalid or unknown source CRS and transformation failures return 400. (optional)
      * @param simplifyGeometries ontrols simplification of feature geometries. Each option will preserve topology to neighbour features. Simplification increases from &#39;weak&#39; to &#39;strong&#39;, while &#39;original&#39; will return original feature geometries without any simplification. (optional, default to original)
      * @return OK (status code 200)
      *         or Invalid status value (status code 400)
@@ -420,6 +427,7 @@ public interface SpatialUnitsApi {
     )
     ResponseEntity<byte[]> getAllSpatialUnitFeaturesById(
         @Parameter(name = "spatialUnitId", description = "the unique identifier of the spatial level", required = true, in = ParameterIn.PATH) @PathVariable("spatialUnitId") String spatialUnitId,
+        @Parameter(name = "targetSrid", description = "Without this parameter the source CRS is retained. 4326 projects the authorized geometries to EPSG:4326 in longitude/latitude order. Invalid or unknown source CRS and transformation failures return 400.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "targetSrid", required = false) @Nullable Integer targetSrid,
         @Parameter(name = "simplifyGeometries", description = "ontrols simplification of feature geometries. Each option will preserve topology to neighbour features. Simplification increases from 'weak' to 'strong', while 'original' will return original feature geometries without any simplification.", in = ParameterIn.QUERY) @Valid @RequestParam(value = "simplifyGeometries", required = false, defaultValue = "original") String simplifyGeometries
     );
 
@@ -534,7 +542,7 @@ public interface SpatialUnitsApi {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = SpatialUnitHierarchyOverviewType.class)), examples = {
                     @ExampleObject(
                         name = "SpatialUnitHierarchyOverviewCollection",
-                        value = "[{\"hierarchyId\":\"7b3f9a10-0001-4c2d-8e3f-000000000001\",\"name\":\"Administrative hierarchy\",\"mandantId\":\"3c9f8b12-0001-4a1b-9c33-1a2b3c4d5e01\",\"isPublic\":false,\"members\":[{\"spatialUnitId\":\"5a1b2c3d-0001-4e5f-8a9b-000000000001\",\"spatialUnitLevel\":\"districts\",\"hierarchyLevel\":1}]},{\"hierarchyId\":\"7b3f9a10-0002-4c2d-8e3f-000000000002\",\"name\":\"Statistical hierarchy\",\"mandantId\":\"3c9f8b12-0001-4a1b-9c33-1a2b3c4d5e01\",\"isPublic\":true,\"members\":[]}]"
+                        value = "[{\"hierarchyId\":\"7b3f9a10-0001-4c2d-8e3f-000000000001\",\"name\":\"Administrative hierarchy\",\"description\":\"This hierarchy contains spatial units that represent administrative boundaries\",\"mandantId\":\"3c9f8b12-0001-4a1b-9c33-1a2b3c4d5e01\",\"isPublic\":false,\"members\":[{\"spatialUnitId\":\"5a1b2c3d-0001-4e5f-8a9b-000000000001\",\"spatialUnitLevel\":\"districts\",\"hierarchyLevel\":1}]},{\"hierarchyId\":\"7b3f9a10-0002-4c2d-8e3f-000000000002\",\"name\":\"Statistical hierarchy\",\"mandantId\":\"3c9f8b12-0001-4a1b-9c33-1a2b3c4d5e01\",\"isPublic\":true,\"members\":[]}]"
                     )
                 })
 

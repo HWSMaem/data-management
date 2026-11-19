@@ -630,6 +630,11 @@ public class SpatialUnitsManager {
     }
 
     public String getAllSpatialUnitFeatures(String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider) throws Exception {
+        return getAllSpatialUnitFeatures(spatialUnitId, simplifyGeometries, provider, null);
+    }
+
+    public String getAllSpatialUnitFeatures(String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider,
+                                            Integer targetSrid) throws Exception {
         logger.info("Retrieving all spatialUnit Features from Dataset '{}'", spatialUnitId);
 
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
@@ -638,7 +643,7 @@ public class SpatialUnitsManager {
             String dbTableName = metadataEntity.getDbTableName();
 
             String geoJson = SpatialFeatureDatabaseHandler.getAllFeatures(dbTableName, simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, provider, spatialAccessGrants));
-            return geoJson;
+            return SpatialFeatureDatabaseHandler.projectAuthorizedFeatures(geoJson, metadataEntity.getSridEpsg(), targetSrid);
 
         } else {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Get request has no effect.", spatialUnitId);

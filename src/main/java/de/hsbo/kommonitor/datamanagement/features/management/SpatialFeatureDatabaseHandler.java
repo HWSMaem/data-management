@@ -631,6 +631,67 @@ public class SpatialFeatureDatabaseHandler {
         return geoJson;
     }
 
+    /** Projects only the already authorized output. Never queries a feature table. */
+    public static String projectAuthorizedFeatures(String geoJson, int sourceSrid, Integer targetSrid)
+            throws de.hsbo.kommonitor.datamanagement.api.impl.exception.ApiException {
+        if (targetSrid == null) return geoJson;
+        if (targetSrid != 4326 || sourceSrid <= 0) throw projectionError();
+        try (Connection connection = DatabaseHelperUtil.getJdbcConnection()) {
+            try (var check = connection.prepareStatement("SELECT count(*) FROM spatial_ref_sys WHERE srid = ? OR srid = ?")) {
+                check.setInt(1, sourceSrid);
+                check.setInt(2, targetSrid);
+                try (var rows = check.executeQuery()) {
+                    if (!rows.next() || rows.getInt(1) != (sourceSrid == targetSrid ? 1 : 2)) throw projectionError();
+                }
+            }
+            var collection = GEOJSON_MAPPER.readTree(geoJson);
+            if (!collection.isObject() || !"FeatureCollection".equals(collection.path("type").asText())
+                    || !collection.path("features").isArray()) throw projectionError();
+            var geometries = GEOJSON_MAPPER.createArrayNode();
+            for (var feature : collection.path("features")) {
+                if (!feature.isObject() || !"Feature".equals(feature.path("type").asText())
+                        || !feature.has("geometry")) throw projectionError();
+                geometries.add(feature.get("geometry"));
+            }
+            // All inputs are bound values. Ordinality keeps features, IDs and time records in their original order.
+            try (var transform = connection.prepareStatement("""
+                    SELECT ordinal, ST_AsGeoJSON(ST_Transform(ST_SetSRID(
+                        ST_GeomFromGeoJSON(NULLIF(geometry, 'null'::jsonb)), ?), ?), 15, 0)
+                    FROM jsonb_array_elements(?::jsonb) WITH ORDINALITY AS input(geometry, ordinal)
+                    ORDER BY ordinal
+                    """)) {
+                transform.setInt(1, sourceSrid);
+                transform.setInt(2, targetSrid);
+                transform.setString(3, GEOJSON_MAPPER.writeValueAsString(geometries));
+                try (var rows = transform.executeQuery()) {
+                    int index = 0;
+                    while (rows.next()) {
+                        if (rows.getInt(1) != index + 1 || index >= geometries.size()) throw projectionError();
+                        var feature = (com.fasterxml.jackson.databind.node.ObjectNode) collection.path("features").get(index++);
+                        String geometry = rows.getString(2);
+                        feature.set("geometry", geometry == null ? GEOJSON_MAPPER.nullNode() : GEOJSON_MAPPER.readTree(geometry));
+                        // Source bounds no longer describe the projected geometry.
+                        feature.remove("bbox");
+                    }
+                    if (index != geometries.size()) throw projectionError();
+                }
+            }
+            var result = (com.fasterxml.jackson.databind.node.ObjectNode) collection;
+            result.remove("bbox");
+            result.set("crs", GEOJSON_MAPPER.createObjectNode().put("type", "name")
+                    .set("properties", GEOJSON_MAPPER.createObjectNode().put("name", "urn:ogc:def:crs:EPSG::4326")));
+            return GEOJSON_MAPPER.writeValueAsString(result);
+        } catch (Exception failure) {
+            // No SQL, geometry, feature IDs or database diagnostics escape this output boundary.
+            throw projectionError();
+        }
+    }
+
+    private static de.hsbo.kommonitor.datamanagement.api.impl.exception.ApiException projectionError() {
+        return new de.hsbo.kommonitor.datamanagement.api.impl.exception.ApiException(400,
+                "The requested map projection is unavailable for this spatial unit.");
+    }
+
     public static String getAllFeatures_withoutGeometry(String dbTableName) throws Exception {
         return getAllFeatures_withoutGeometry(dbTableName, FeatureFilter.unrestricted());
     }

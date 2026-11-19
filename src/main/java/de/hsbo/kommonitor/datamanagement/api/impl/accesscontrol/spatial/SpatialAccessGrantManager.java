@@ -101,6 +101,32 @@ public class SpatialAccessGrantManager {
         return grants.findById(id).orElseThrow(SpatialAccessGrantException::notFound);
     }
 
+    /** Authorize the caller before constructing the separate, role-free group context. */
+    @Transactional(readOnly = true)
+    public SpatialAccessGrantEffectiveType effective(String spatialUnitId, String organizationalUnitId,
+            AuthInfoProvider caller, SpatialAccessResolver resolver) {
+        requireText(spatialUnitId);
+        requireText(organizationalUnitId);
+        MetadataSpatialUnitsEntity target = spatialUnits.findByDatasetId(spatialUnitId);
+        if (target == null) throw SpatialAccessGrantException.notFound();
+        requireManage(target, caller);
+        var group = organizations.getOrganizationalUnits(caller).stream()
+                .filter(o -> organizationalUnitId.equals(o.getOrganizationalUnitId()))
+                .findFirst().orElseThrow(SpatialAccessGrantException::notFound);
+        var context = new de.hsbo.kommonitor.datamanagement.auth.provider.scoped.GroupScopedAuthInfoProvider(group.getName());
+        var resolution = resolver.resolveSpatialUnits(target, context,
+                SpatialAccessResolver.ReadAccess.fromProvider(target, context),
+                de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialAccessFilter.snapshot(grants));
+        var result = new SpatialAccessGrantEffectiveType(
+                SpatialAccessGrantEffectiveType.ResultTypeEnum.valueOf(resolution.resultType().name()),
+                resolution.contributingGrantIds().stream().map(UUID::fromString)
+                        .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new)));
+        if (resolution.resultType() == SpatialAccessResolver.ResultType.TEILMENGE) {
+            result.setFeatureIds(new LinkedHashSet<>(resolution.featureIds()));
+        }
+        return result;
+    }
+
     private void replace(SpatialAccessGrantEntity grant, SpatialAccessGrantInput input,
                          MetadataSpatialUnitsEntity target, AuthInfoProvider provider) {
         if (organizations.getOrganizationalUnits(provider).stream()
