@@ -20,6 +20,17 @@ public class SpatialAccessGrantEntity {
     private OffsetDateTime createdAt = OffsetDateTime.now();
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt = createdAt;
+    // Deliberately scalar identifiers: retain them after reference deletion.
+    @Column(name = "reference_spatial_unit_id")
+    private String referenceSpatialUnitId;
+    @Column(name = "reference_feature_id")
+    private String referenceFeatureId;
+    @Column(name = "assignment_status")
+    private String assignmentStatus;
+    @Column(name = "assignment_computed_at")
+    private OffsetDateTime assignmentComputedAt;
+    @Column(name = "assignment_message")
+    private String assignmentMessage;
     @ElementCollection
     @CollectionTable(name = "b3_spatial_access_grant_feature", joinColumns = @JoinColumn(name = "grant_id"))
     @Column(name = "feature_id", nullable = false)
@@ -37,6 +48,16 @@ public class SpatialAccessGrantEntity {
     public OffsetDateTime getCreatedAt() { return createdAt; }
     public OffsetDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(OffsetDateTime value) { updatedAt = value; }
+    public String getReferenceSpatialUnitId() { return referenceSpatialUnitId; }
+    public void setReferenceSpatialUnitId(String value) { referenceSpatialUnitId = value; }
+    public String getReferenceFeatureId() { return referenceFeatureId; }
+    public void setReferenceFeatureId(String value) { referenceFeatureId = value; }
+    public String getAssignmentStatus() { return assignmentStatus; }
+    public void setAssignmentStatus(String value) { assignmentStatus = value; }
+    public OffsetDateTime getAssignmentComputedAt() { return assignmentComputedAt; }
+    public void setAssignmentComputedAt(OffsetDateTime value) { assignmentComputedAt = value; }
+    public String getAssignmentMessage() { return assignmentMessage; }
+    public void setAssignmentMessage(String value) { assignmentMessage = value; }
     public Set<String> getFeatureIds() { return featureIds; }
     public void setFeatureIds(Set<String> values) { featureIds.clear(); featureIds.addAll(values); }
     public Set<String> getGeoresourceIds() {

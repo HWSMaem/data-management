@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="kommonitor" id="b3-boundary-columns-1" dbms="postgresql">
+        <sql><![CDATA[
+ALTER TABLE b3_spatial_access_grant
+    ADD COLUMN reference_spatial_unit_id VARCHAR(255),
+    ADD COLUMN reference_feature_id TEXT,
+    ADD COLUMN assignment_status TEXT,
+    ADD COLUMN assignment_computed_at TIMESTAMPTZ,
+    ADD COLUMN assignment_message TEXT,
+    ADD CONSTRAINT b3_reference_pair CHECK (
+        (reference_spatial_unit_id IS NULL AND reference_feature_id IS NULL)
+        OR (reference_spatial_unit_id IS NOT NULL AND reference_feature_id IS NOT NULL)
+    ),
+    ADD CONSTRAINT b3_reference_not_target CHECK (
+        reference_spatial_unit_id IS NULL OR reference_spatial_unit_id <> spatial_unit_id
+    ),
+    ADD CONSTRAINT b3_assignment_status CHECK (
+        assignment_status IS NULL OR assignment_status IN ('AKTUELL', 'FEHLER', 'REFERENZ_FEHLT')
+    ),
+    ADD CONSTRAINT b3_assignment_mode CHECK (
+        (reference_spatial_unit_id IS NULL AND assignment_status IS NULL
+            AND assignment_computed_at IS NULL AND assignment_message IS NULL)
+        OR (reference_spatial_unit_id IS NOT NULL AND assignment_status IS NOT NULL
+            AND assignment_computed_at IS NOT NULL AND assignment_message IS NOT NULL)
+    );
+-- No reference FK: deleted references retain their identifiers for diagnosis (G9).
+        ]]></sql>
+        <rollback>
+            <sql><![CDATA[
+ALTER TABLE b3_spatial_access_grant
+    DROP CONSTRAINT b3_assignment_mode,
+    DROP CONSTRAINT b3_assignment_status,
+    DROP CONSTRAINT b3_reference_not_target,
+    DROP CONSTRAINT b3_reference_pair,
+    DROP COLUMN assignment_message,
+    DROP COLUMN assignment_computed_at,
+    DROP COLUMN assignment_status,
+    DROP COLUMN reference_feature_id,
+    DROP COLUMN reference_spatial_unit_id;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
