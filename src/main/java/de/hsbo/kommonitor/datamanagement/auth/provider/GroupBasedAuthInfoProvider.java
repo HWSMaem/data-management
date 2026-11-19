@@ -159,7 +159,7 @@ public class GroupBasedAuthInfoProvider implements AuthInfoProvider {
                 .map(Pair::getSecond)
                 .min(Comparator.comparing(PermissionLevelType::ordinal))
                 .orElseGet(() -> {
-                    if (entity.isPublic()) {
+                    if (Boolean.TRUE.equals(entity.isPublic())) {
                         return PermissionLevelType.VIEWER;
                     } else {
                         throw new NoSuchElementException();

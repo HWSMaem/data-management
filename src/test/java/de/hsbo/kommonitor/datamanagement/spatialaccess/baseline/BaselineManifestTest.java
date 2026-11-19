@@ -34,6 +34,25 @@ class BaselineManifestTest {
     }
 
     static String sha256(Path path) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+        byte[] bytes = Files.readAllBytes(path);
+        String name = path.getFileName().toString();
+        boolean responseJson = name.endsWith(".json") && path.getParent().endsWith("responses");
+        boolean endpointMatrix = name.equals("endpoints.tsv");
+        if (responseJson || endpointMatrix) {
+            String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("\r\n", "\n").replace("\r", "\n");
+            if (responseJson) {
+                // The frozen recorder used Windows Jackson indentation plus an appended LF.
+                // Reconstruct that exact representation on every checkout platform.
+                boolean finalNewline = text.endsWith("\n");
+                if (finalNewline) text = text.substring(0, text.length() - 1);
+                text = text.replace("\n", "\r\n") + (finalNewline ? "\n" : "");
+            } else {
+                // The frozen TSV was written entirely with Windows line endings.
+                text = text.replace("\n", "\r\n");
+            }
+            bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
 }

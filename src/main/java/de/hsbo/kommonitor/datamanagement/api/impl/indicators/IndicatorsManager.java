@@ -1,6 +1,10 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.indicators;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.RestrictedEntity;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver.ResultType;
+import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialAccessFilter;
+import de.hsbo.kommonitor.datamanagement.features.management.SpatialFeatureDatabaseHandler.FeatureFilter;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.*;
 
 import java.io.IOException;
@@ -60,6 +64,9 @@ import jakarta.transaction.Transactional;
 @Repository
 @Component
 public class IndicatorsManager {
+
+    @Autowired
+    private SpatialAccessGrantRepository spatialAccessGrants;
 
     private static final Logger LOG = LoggerFactory.getLogger(IndicatorsManager.class);
 
@@ -689,8 +696,10 @@ public class IndicatorsManager {
 
         List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnits = indicatorsSpatialUnitsRepo.findByIndicatorMetadataId(indicatorId);
 
-        return indicatorsMapper
+        IndicatorOverviewType output = indicatorsMapper
                 .mapToSwaggerIndicator(indicatorsMetadataEntity, indicatorReferences, georesourcesReferences, indicatorSpatialUnits);
+        suppressRestrictedReferenceValues(output, indicatorsMetadataEntity, provider);
+        return output;
     }
 
     public List<IndicatorOverviewType> getAllIndicatorsMetadata() {
@@ -703,6 +712,7 @@ public class IndicatorsManager {
         List<MetadataIndicatorsEntity> indicatorsMeatadataEntities = fetchIndicatorMetadataEntities(provider);
 
         List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(indicatorsMeatadataEntities);
+        suppressRestrictedReferenceValues(swaggerIndicatorsMetadata, indicatorsMeatadataEntities, provider);
 
         swaggerIndicatorsMetadata.sort(Comparator.comparing(IndicatorOverviewType::getIndicatorName));
 
@@ -724,6 +734,7 @@ public class IndicatorsManager {
         List<MetadataIndicatorsEntity> filterResults = Stream.concat(idFilteredList.stream(), topicFilteredList.stream()).distinct().toList();
 
         List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(filterResults);
+        suppressRestrictedReferenceValues(swaggerIndicatorsMetadata, filterResults, provider);
 
         swaggerIndicatorsMetadata.sort(Comparator.comparing(IndicatorOverviewType::getIndicatorName));
 
@@ -745,7 +756,7 @@ public class IndicatorsManager {
 
         if (provider == null) {
             indicatorsMeatadataEntities = indicatorsMetadataRepo.findAll().stream()
-                    .filter(MetadataIndicatorsEntity::isPublic)
+                    .filter(entity -> Boolean.TRUE.equals(entity.isPublic()))
                     .collect(Collectors.toList());
         } else {
             indicatorsMeatadataEntities = indicatorsMetadataRepo.findAll().stream()
@@ -780,9 +791,10 @@ public class IndicatorsManager {
         LOG.info("Retrieving valid indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getValidFeatures(indicatorViewTableName, year, month, day, simplifyGeometries);
+        return IndicatorDatabaseHandler.getValidFeatures(indicatorViewTableName, year, month, day, simplifyGeometries, read.filter());
     }
 
     public String getIndicatorFeatures(String indicatorId, String spatialUnitId, String simplifyGeometries) throws Exception {
@@ -792,25 +804,28 @@ public class IndicatorsManager {
     public String getIndicatorFeatures(String indicatorId, String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider) throws Exception {
         LOG.info("Retrieving all indicator features from Dataset with id '{}'for spatialUnitId '{}' ", indicatorId, spatialUnitId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getIndicatorFeatures(indicatorViewTableName, simplifyGeometries);
+        return IndicatorDatabaseHandler.getIndicatorFeatures(indicatorViewTableName, simplifyGeometries, read.filter());
     }
 
     public FeatureCollection getIndicatorFeatureCollection(String indicatorId, String spatialUnitId, String simplifyGeometries, DataStore dataStore) throws Exception {
         LOG.info("Retrieving all public indicator features from Dataset with id '{}'for spatialUnitId '{}' as FeatureCollection", indicatorId, spatialUnitId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, null);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, null);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries);
+        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter());
     }
 
     public FeatureCollection getIndicatorFeatureCollection(String indicatorId, String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider, DataStore dataStore) throws Exception {
         LOG.info("Retrieving all indicator features from Dataset with id '{}'for spatialUnitId '{}' as FeatureCollection", indicatorId, spatialUnitId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries);
+        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter());
     }
 
     public FeatureCollection getValidIndicatorFeatureCollection(String indicatorId, String spatialUnitId, BigDecimal year,
@@ -818,9 +833,10 @@ public class IndicatorsManager {
         LOG.info("Retrieving valid public indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, null);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, null);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries);
+        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter());
     }
 
     public FeatureCollection getValidIndicatorFeatureCollection(String indicatorId, String spatialUnitId, BigDecimal year,
@@ -828,9 +844,39 @@ public class IndicatorsManager {
         LOG.info("Retrieving valid indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries);
+        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter());
+    }
+
+    private record IndicatorReadContext(String view, FeatureFilter filter) { }
+
+    private IndicatorReadContext resolveIndicatorRead(String indicatorId, String spatialUnitId,
+            AuthInfoProvider provider) throws ResourceNotFoundException {
+        String view = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
+        IndicatorSpatialUnitJoinEntity join = indicatorsSpatialUnitsRepo
+                .findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId);
+        return new IndicatorReadContext(view, SpatialAccessFilter.ids(SpatialAccessFilter.indicator(
+                join, provider, SpatialAccessFilter.snapshot(spatialAccessGrants))));
+    }
+
+    private void suppressRestrictedReferenceValues(IndicatorOverviewType output,
+            MetadataIndicatorsEntity metadata, AuthInfoProvider provider) {
+        // This check concerns non-public metadata; feature decisions always use each join.
+        if (Boolean.TRUE.equals(metadata.isPublic())) return;
+        var grants = SpatialAccessFilter.snapshot(spatialAccessGrants);
+        boolean restricted = indicatorsSpatialUnitsRepo.findByIndicatorMetadataId(metadata.getDatasetId()).stream()
+                .anyMatch(join -> SpatialAccessFilter.indicator(join, provider, grants).resultType() == ResultType.TEILMENGE);
+        if (restricted) IndicatorsMapper.clearRegionalReferenceValues(output);
+    }
+
+    private void suppressRestrictedReferenceValues(List<IndicatorOverviewType> outputs,
+            List<MetadataIndicatorsEntity> metadata, AuthInfoProvider provider) {
+        for (IndicatorOverviewType output : outputs) {
+            metadata.stream().filter(entity -> entity.getDatasetId().equals(output.getIndicatorId())).findFirst()
+                    .ifPresent(entity -> suppressRestrictedReferenceValues(output, entity, provider));
+        }
     }
 
     private String getIndicatorViewTableName(String indicatorId, String spatialUnitId, AuthInfoProvider provider) throws ResourceNotFoundException {
@@ -1656,8 +1702,9 @@ public class IndicatorsManager {
                                                                                                  AuthInfoProvider provider) throws SQLException, IOException, ResourceNotFoundException {
         LOG.info("Retrieving all indicator feature properties without geometries from dataset with id '{}'for spatialUnitId '{}' ", indicatorId, spatialUnitId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
-        return IndicatorDatabaseHandler.getIndicatorFeaturePropertiesWithoutGeometries(indicatorViewTableName);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
+        return IndicatorDatabaseHandler.getIndicatorFeaturePropertiesWithoutGeometries(indicatorViewTableName, read.filter());
     }
 
     public List<IndicatorPropertiesWithoutGeomType> getValidIndicatorFeaturePropertiesWithoutGeometry(
@@ -1670,8 +1717,9 @@ public class IndicatorsManager {
         LOG.info("Retrieving valid indicator feature properties without geometries from dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
-        return IndicatorDatabaseHandler.getValidFeaturePropertiesWithoutGeometries(indicatorViewTableName, year, month, day);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
+        return IndicatorDatabaseHandler.getValidFeaturePropertiesWithoutGeometries(indicatorViewTableName, year, month, day, read.filter());
     }
 
     public boolean deleteIndicatorReferencesByGeoresource(String georesourceId) {
@@ -1824,20 +1872,22 @@ public class IndicatorsManager {
 	
 	public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecords(String indicatorId,
 			String spatialUnitId, String featureId, AuthInfoProvider provider) throws Exception{
-		LOG.info("Retrieving single indicator feature database records for dataset with id '{}' and spatialUnitId '{}' and featureId '{}'", indicatorId, spatialUnitId,
+		LOG.debug("Retrieving single indicator feature database records for dataset with id '{}' and spatialUnitId '{}' and featureId '{}'", indicatorId, spatialUnitId,
                 featureId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
-        return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecords(indicatorViewTableName, featureId);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
+        return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecords(indicatorViewTableName, featureId, read.filter());
     }
 
 	public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecord(String indicatorId,
 			String spatialUnitId, String featureId, String featureRecordId, AuthInfoProvider provider) throws Exception {
-		LOG.info("Retrieving single indicator feature database record for dataset with id '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId,
+		LOG.debug("Retrieving single indicator feature database record for dataset with id '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId,
                 featureId, featureRecordId);
 
-        String indicatorViewTableName = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
-        return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecord(indicatorViewTableName, featureId, featureRecordId);
+        IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
+        String indicatorViewTableName = read.view();
+        return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecord(indicatorViewTableName, featureId, featureRecordId, read.filter());
     }
 
 	public boolean deleteSingleIndicatorFeatureRecordsByFeatureId(String indicatorId, String spatialUnitId,

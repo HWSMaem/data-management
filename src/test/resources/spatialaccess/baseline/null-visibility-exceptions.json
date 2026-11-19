@@ -1,0 +1,146 @@
+[
+  {
+    "referenceFile": "null-reader-17.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-17.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-19.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-19.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-21.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-21.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-23.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-23.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-25.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-25.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-27.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-27.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-29.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-29.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-31.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-31.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-33.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-33.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-35.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-35.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-41.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 200,
+    "replacementReferenceFile": "false-reader-41.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält ein leeres Metadatenarray. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-43.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 200,
+    "replacementReferenceFile": "false-reader-43.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält ein leeres Metadatenarray. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-47.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 200,
+    "replacementReferenceFile": "false-reader-47.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält ein leeres Metadatenarray. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-49.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 200,
+    "replacementReferenceFile": "false-reader-49.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält ein leeres Metadatenarray. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-51.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-51.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-53.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 200,
+    "replacementReferenceFile": "false-reader-53.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält ein leeres Metadatenarray. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-55.json",
+    "oldStatus": 500,
+    "oldError": "NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-55.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  },
+  {
+    "referenceFile": "null-reader-59.json",
+    "oldStatus": null,
+    "oldError": "java.lang.NullPointerException",
+    "newStatus": 404,
+    "replacementReferenceFile": "false-reader-59.json",
+    "reason": "Der öffentliche Abruf mit ispublic=null erhält eine definierte 404-Abweisung. Der zuvor entpackende Boolean wird nullsicher geprüft. Keine zusätzliche Lesefreigabe; die FALSE-only-Ausnahmen anderer Abrufwege bleiben unverändert."
+  }
+]

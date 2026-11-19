@@ -291,7 +291,7 @@ public class GeorecourcesPublicController extends BasePathController implements 
 			String georesourceId,
 			String featureId,
 			String simplifyGeometries) {
-		LOG.info(
+		LOG.debug(
 				"Received request to get public single georesource feature records for datasetId '{}' and featureId '{}'",
 				georesourceId, featureId);
 
@@ -311,7 +311,7 @@ public class GeorecourcesPublicController extends BasePathController implements 
 			String featureId,
 			String featureRecordId,
 			String simplifyGeometries) {
-		LOG.info(
+		LOG.debug(
 				"Received request to get public single georesource feature record for datasetId '{}' and featureId '{}' and recordId '{}'",
 				georesourceId, featureId, featureRecordId);
 

@@ -779,7 +779,7 @@ public class IndicatorsController extends BasePathController implements Indicato
 			String featureId,
 			String simplifyGeometries) {
 
-		LOG.info("Received request to get single indicator feature database records for indicatorId '{}' and spatialUnitId '{}' and featureId '{}'",
+		LOG.debug("Received request to get single indicator feature database records for indicatorId '{}' and spatialUnitId '{}' and featureId '{}'",
                 indicatorId, spatialUnitId, featureId);
 
         AuthInfoProvider provider = authInfoProviderFactory.createAuthInfoProvider();
@@ -802,7 +802,7 @@ public class IndicatorsController extends BasePathController implements Indicato
 			String featureRecordId,
 			String simplifyGeometries) {
 
-		LOG.info(
+		LOG.debug(
 				"Received request to get public single indicator feature records for datasetId '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'",
 				indicatorId, spatialUnitId, featureId, featureRecordId);
 		AuthInfoProvider provider = authInfoProviderFactory.createAuthInfoProvider();

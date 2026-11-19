@@ -151,7 +151,7 @@ class EndpointBaselineTest {
                         }
                         String name = flag + "-" + actor + "-" + String.format("%02d", routes.indexOf(route)) + ".json";
                         Path reference = ROOT.resolve("responses").resolve(name);
-                        assertReference(JSON.readTree(Files.readString(reference)), JSON.valueToTree(actual), route.key());
+                        assertReference(JSON.readTree(Files.readString(reference)), JSON.valueToTree(actual), name, route.key());
                     }));
                 }
             }
@@ -164,15 +164,24 @@ class EndpointBaselineTest {
                 || response.path("exception").path("type").asText().equals("java.lang.NullPointerException");
     }
 
-    static void assertReference(JsonNode expected, JsonNode actual, String route) {
-        if (!isNullFailure(expected)) { assertEquals(expected, actual, route); return; }
-        // E42: snapshots document old technical failures without requiring their survival.
-        // A safe null guard may deny the single resource or return an empty metadata list.
-        // Returning resource contents still needs a separately justified route-specific rule.
-        if (isNullFailure(actual)) return;
-        int status = actual.path("status").asInt();
-        assertTrue(status == 404 || status == 403
-                || (status == 200 && actual.path("body").isArray() && actual.path("body").isEmpty()), route);
+    static void assertReference(JsonNode expected, JsonNode actual, String referenceFile, String route) throws Exception {
+        // Null-visibility exceptions are explicit and limited to the accepted 18 technical failures.
+        // Reuse a full, unchanged denied/empty baseline response for each replacement.
+        JsonNode deviations = JSON.readTree(Files.readString(ROOT.resolve("null-visibility-exceptions.json")));
+        for (JsonNode deviation : deviations) {
+            if (!referenceFile.equals(deviation.path("referenceFile").asText())) continue;
+            assertTrue(isNullFailure(expected), referenceFile);
+            assertEquals(deviation.get("oldStatus"), expected.get("status"), referenceFile);
+            String oldError = expected.has("exception") ? expected.path("exception").path("type").asText()
+                    : expected.path("body").path("type").asText();
+            assertEquals(deviation.path("oldError").asText(), oldError, referenceFile);
+            JsonNode replacement = JSON.readTree(Files.readString(ROOT.resolve("responses")
+                    .resolve(deviation.path("replacementReferenceFile").asText())));
+            assertEquals(deviation.get("newStatus"), replacement.get("status"), referenceFile);
+            assertEquals(replacement, actual, referenceFile + " / " + route);
+            return;
+        }
+        assertEquals(expected, actual, referenceFile + " / " + route);
     }
 
     Object response(Endpoint route) throws Exception {

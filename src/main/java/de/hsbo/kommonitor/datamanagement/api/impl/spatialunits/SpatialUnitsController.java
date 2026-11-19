@@ -278,7 +278,7 @@ public class SpatialUnitsController extends BasePathController implements Spatia
 			@P("spatialUnitId") String spatialUnitId,
 			String featureId,
 			String simplifyGeometries) {
-		logger.info("Received request to get single spatial unit feature records for datasetId '{}' and featureId '{}'",
+		logger.debug("Received request to get single spatial unit feature records for datasetId '{}' and featureId '{}'",
 				spatialUnitId, featureId);
 
 		AuthInfoProvider authInfoProvider = authInfoProviderFactory.createAuthInfoProvider();
@@ -308,7 +308,7 @@ public class SpatialUnitsController extends BasePathController implements Spatia
 			String featureId,
 			String featureRecordId,
 			String simplifyGeometries) {
-		logger.info(
+		logger.debug(
 				"Received request to get single georesource feature record for datasetId '{}' and featureId '{}' and recordId '{}'",
 				spatialUnitId, featureId, featureRecordId);
 		

@@ -176,7 +176,7 @@ public class SpatialUnitsPublicController extends BasePathController implements 
             String spatialUnitId,
 			String featureId,
 			String simplifyGeometries) {
-		logger.info(
+		logger.debug(
 				"Received request to get public single spatial unit feature records for datasetId '{}' and featureId '{}'",
 				spatialUnitId, featureId);
 
@@ -203,7 +203,7 @@ public class SpatialUnitsPublicController extends BasePathController implements 
 			String featureId,
 			String featureRecordId,
 			String simplifyGeometries) {
-		logger.info(
+		logger.debug(
 				"Received request to get public single georesource feature record for datasetId '{}' and featureId '{}' and recordId '{}'",
 				spatialUnitId, featureId, featureRecordId);
 

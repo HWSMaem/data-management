@@ -66,6 +66,46 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 public class SpatialFeatureDatabaseHandler {
 
+    /** Explicit per-read constraint. Values are GeoTools literals or JDBC parameters. */
+    public record FeatureFilter(boolean restricted, Set<String> featureIds, Filter predicate) {
+        public FeatureFilter {
+            featureIds = Set.copyOf(featureIds);
+            Objects.requireNonNull(predicate);
+        }
+
+        public static FeatureFilter unrestricted() {
+            return new FeatureFilter(false, Set.of(), Filter.INCLUDE);
+        }
+
+        public static FeatureFilter ids(Set<String> ids) {
+            FilterFactory ff = new FilterFactoryImpl();
+            List<Filter> terms = ids.stream().map(id -> (Filter) ff.equals(
+                    ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME), ff.literal(id))).toList();
+            return new FeatureFilter(true, ids, terms.isEmpty() ? Filter.EXCLUDE : ff.or(terms));
+        }
+
+        public static FeatureFilter records(Set<String> records) {
+            FilterFactory ff = new FilterFactoryImpl();
+            Set<FeatureId> ids = new HashSet<>();
+            records.forEach(id -> ids.add(ff.featureId(id)));
+            return new FeatureFilter(true, Set.of(), ids.isEmpty() ? Filter.EXCLUDE : ff.id(ids));
+        }
+
+        public Filter and(Filter existing) {
+            return restricted ? new FilterFactoryImpl().and(existing, predicate) : existing;
+        }
+
+        public String sqlPredicate() {
+            if (!restricted) return "TRUE";
+            return featureIds.isEmpty() ? "FALSE" : "\"ID\" IN ("
+                    + String.join(",", Collections.nCopies(featureIds.size(), "?")) + ")";
+        }
+
+        public void bind(java.sql.PreparedStatement statement, int index) throws SQLException {
+            for (String id : featureIds) statement.setString(index++, id);
+        }
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(SpatialFeatureDatabaseHandler.class);
     private static int numberOfModifiedEntries;
     private static int numberOfInsertedEntries;
@@ -77,6 +117,16 @@ public class SpatialFeatureDatabaseHandler {
 
     private static final ObjectMapper GEOJSON_MAPPER = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+    /** Existing converters infer schema from rows. Preserve it for a restricted empty result. */
+    public static FeatureCollection prepareReadFeatures(FeatureCollection features, String simplifyGeometries,
+            FeatureFilter access) {
+        if (access.restricted() && features.isEmpty()) {
+            return new ListFeatureCollection((SimpleFeatureType) features.getSchema());
+        }
+        features = DateTimeUtil.fixDateResonseTypes(features);
+        return GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+    }
 
     public static String writeGeoJSONFeaturesToDatabase(ResourceTypeEnum resourceType, String geoJSONFeatures,
                                                         PeriodOfValidityType periodOfValidity, String correspondingMetadataDatasetId)
@@ -534,16 +584,23 @@ public class SpatialFeatureDatabaseHandler {
 
 
     public static FeatureCollection getAllGeoresourceFeatures(String dbTableName, DataStore dataStore, String simplifyGeometries) throws IOException {
-        SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
-        FeatureCollection features = featureSource.getFeatures();
+        return getAllGeoresourceFeatures(dbTableName, dataStore, simplifyGeometries, FeatureFilter.unrestricted());
+    }
 
-        features = DateTimeUtil.fixDateResonseTypes(features);
-        features = GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+    public static FeatureCollection getAllGeoresourceFeatures(String dbTableName, DataStore dataStore, String simplifyGeometries, FeatureFilter access) throws IOException {
+        SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
+        FeatureCollection features = featureSource.getFeatures(access.predicate());
+
+        features = prepareReadFeatures(features, simplifyGeometries, access);
 
         return features;
     }
 
     public static String getAllFeatures(String dbTableName, String simplifyGeometries) throws Exception {
+        return getAllFeatures(dbTableName, simplifyGeometries, FeatureFilter.unrestricted());
+    }
+
+    public static String getAllFeatures(String dbTableName, String simplifyGeometries, FeatureFilter access) throws Exception {
         /*
          * fetch all features from table
          *
@@ -552,14 +609,14 @@ public class SpatialFeatureDatabaseHandler {
         LOG.info("Fetch all features for from table with name {}", dbTableName);
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
-        FeatureCollection features = getAllGeoresourceFeatures(dbTableName, dataStore, simplifyGeometries);
+        FeatureCollection features = getAllGeoresourceFeatures(dbTableName, dataStore, simplifyGeometries, access);
 
         int validFeaturesSize = features.size();
         LOG.info("Transform {} found features to GeoJSON", validFeaturesSize);
 
         String geoJson;
 
-        if (validFeaturesSize > 0) {
+        if (validFeaturesSize > 0 || access.restricted()) {
             FeatureJSON toGeoJSON = instantiateFeatureJSON();
             StringWriter writer = new StringWriter();
             toGeoJSON.writeFeatureCollection(features, writer);
@@ -575,8 +632,12 @@ public class SpatialFeatureDatabaseHandler {
     }
 
     public static String getAllFeatures_withoutGeometry(String dbTableName) throws Exception {
+        return getAllFeatures_withoutGeometry(dbTableName, FeatureFilter.unrestricted());
+    }
 
-        String allGeoresourceFeatures = getAllFeatures(dbTableName, SimplifyGeometriesEnum.ORIGINAL.toString());
+    public static String getAllFeatures_withoutGeometry(String dbTableName, FeatureFilter access) throws Exception {
+
+        String allGeoresourceFeatures = getAllFeatures(dbTableName, SimplifyGeometriesEnum.ORIGINAL.toString(), access);
 
         return getFeaturePropertiesArray(allGeoresourceFeatures);
     }
@@ -601,7 +662,6 @@ public class SpatialFeatureDatabaseHandler {
 
         try {
             String json = objectMapper.writeValueAsString(featureProperties);
-            System.out.println(json);
 
             return json;
         } catch (IOException e) {
@@ -612,6 +672,10 @@ public class SpatialFeatureDatabaseHandler {
     }
 
     public static String getValidFeatures(Date date, String dbTableName, String simplifyGeometries) throws Exception {
+        return getValidFeatures(date, dbTableName, simplifyGeometries, FeatureFilter.unrestricted());
+    }
+
+    public static String getValidFeatures(Date date, String dbTableName, String simplifyGeometries, FeatureFilter access) throws Exception {
         /*
          * fetch all features from table where startDate <= date and (endDate >= date ||
          * endDate = null)
@@ -624,18 +688,16 @@ public class SpatialFeatureDatabaseHandler {
         FeatureCollection features;
 
         SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
-        features = fetchFeaturesForDate(featureSource, date);
+        features = fetchFeaturesForDate(featureSource, date, access);
 
-        features = DateTimeUtil.fixDateResonseTypes(features);
-
-        features = GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+        features = prepareReadFeatures(features, simplifyGeometries, access);
 
         int validFeaturesSize = features.size();
         LOG.info("Transform {} found features to GeoJSON", validFeaturesSize);
 
         String geoJson;
 
-        if (validFeaturesSize > 0) {
+        if (validFeaturesSize > 0 || access.restricted()) {
             FeatureJSON toGeoJSON = instantiateFeatureJSON();
             StringWriter writer = new StringWriter();
             toGeoJSON.writeFeatureCollection(features, writer);
@@ -651,13 +713,22 @@ public class SpatialFeatureDatabaseHandler {
     }
 
     public static String getValidFeatures_withoutGeometry(Date date, String dbTableName) throws Exception {
+        return getValidFeatures_withoutGeometry(date, dbTableName, FeatureFilter.unrestricted());
+    }
+
+    public static String getValidFeatures_withoutGeometry(Date date, String dbTableName, FeatureFilter access) throws Exception {
         String validGeoresourceFeatures = getValidFeatures(date, dbTableName,
-                SimplifyGeometriesEnum.ORIGINAL.toString());
+                SimplifyGeometriesEnum.ORIGINAL.toString(), access);
 
         return getFeaturePropertiesArray(validGeoresourceFeatures);
     }
 
     private static FeatureCollection fetchFeaturesForDate(SimpleFeatureSource featureSource, Date date)
+            throws CQLException, IOException {
+        return fetchFeaturesForDate(featureSource, date, FeatureFilter.unrestricted());
+    }
+
+    private static FeatureCollection fetchFeaturesForDate(SimpleFeatureSource featureSource, Date date, FeatureFilter access)
             throws CQLException, IOException {
         // fetch all features from table where startDate <= date and (endDate >=
         // date || endDate = null)
@@ -684,7 +755,7 @@ public class SpatialFeatureDatabaseHandler {
 
         And andFilter = ff.and(startDateBeforeOrEqual, endDateNullOrAfter);
 
-        return featureSource.getFeatures(andFilter);
+        return featureSource.getFeatures(access.and(andFilter));
     }
 
     public static void updateGeoresourceFeatures(GeoresourcePUTInputType featureData, String dbTableName)
@@ -1857,29 +1928,32 @@ public class SpatialFeatureDatabaseHandler {
 
     public static String getSingleFeatureRecordsByFeatureId(String dbTableName, String featureId,
                                                             String simplifyGeometries) throws Exception {
+        return getSingleFeatureRecordsByFeatureId(dbTableName, featureId, simplifyGeometries, FeatureFilter.unrestricted());
+    }
+
+    public static String getSingleFeatureRecordsByFeatureId(String dbTableName, String featureId,
+                                                            String simplifyGeometries, FeatureFilter access) throws Exception {
         /*
          * fetch all feature records from table for feature ID
          *
          * then transform the featureCollection to GeoJSON! return geojsonString
          */
-        LOG.info("Fetch all feature records for table with name {} and featureId {}", dbTableName, featureId);
+        LOG.debug("Fetch all feature records for table with name {} and featureId {}", dbTableName, featureId);
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
         FeatureCollection features;
 
         SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
-        features = fetchFeaturesForFeatureId(featureSource, featureId);
+        features = fetchFeaturesForFeatureId(featureSource, featureId, access);
 
-        features = DateTimeUtil.fixDateResonseTypes(features);
-
-        features = GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+        features = prepareReadFeatures(features, simplifyGeometries, access);
 
         int validFeaturesSize = features.size();
         LOG.info("Transform {} found features to GeoJSON", validFeaturesSize);
 
         String geoJson;
 
-        if (validFeaturesSize > 0) {
+        if (validFeaturesSize > 0 || access.restricted()) {
             FeatureJSON toGeoJSON = instantiateFeatureJSON();
             StringWriter writer = new StringWriter();
             toGeoJSON.writeFeatureCollection(features, writer);
@@ -1896,30 +1970,33 @@ public class SpatialFeatureDatabaseHandler {
 
     public static String getSingleFeatureRecordByRecordId(String dbTableName, String featureId, String featureRecordId,
                                                           String simplifyGeometries) throws Exception {
+        return getSingleFeatureRecordByRecordId(dbTableName, featureId, featureRecordId, simplifyGeometries, FeatureFilter.unrestricted());
+    }
+
+    public static String getSingleFeatureRecordByRecordId(String dbTableName, String featureId, String featureRecordId,
+                                                          String simplifyGeometries, FeatureFilter access) throws Exception {
         /*
          * fetch all feature records from table for feature ID
          *
          * then transform the featureCollection to GeoJSON! return geojsonString
          */
-        LOG.info("Fetch single feature record for table with name {} and featureId {} and recordId {}", dbTableName,
+        LOG.debug("Fetch single feature record for table with name {} and featureId {} and recordId {}", dbTableName,
                 featureId, featureRecordId);
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
         FeatureCollection features;
 
         SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
-        features = fetchFeaturesForFeatureIdAndRecordId(featureSource, featureId, featureRecordId);
+        features = fetchFeaturesForFeatureIdAndRecordId(featureSource, featureId, featureRecordId, access);
 
-        features = DateTimeUtil.fixDateResonseTypes(features);
-
-        features = GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+        features = prepareReadFeatures(features, simplifyGeometries, access);
 
         int validFeaturesSize = features.size();
         LOG.info("Transform {} found features to GeoJSON", validFeaturesSize);
 
         String geoJson;
 
-        if (validFeaturesSize > 0) {
+        if (validFeaturesSize > 0 || access.restricted()) {
             FeatureJSON toGeoJSON = instantiateFeatureJSON();
             StringWriter writer = new StringWriter();
             toGeoJSON.writeFeatureCollection(features, writer);
@@ -1936,6 +2013,11 @@ public class SpatialFeatureDatabaseHandler {
 
     private static FeatureCollection fetchFeaturesForFeatureIdAndRecordId(SimpleFeatureSource featureSource,
                                                                           String featureId, String featureRecordId) throws IOException {
+        return fetchFeaturesForFeatureIdAndRecordId(featureSource, featureId, featureRecordId, FeatureFilter.unrestricted());
+    }
+
+    private static FeatureCollection fetchFeaturesForFeatureIdAndRecordId(SimpleFeatureSource featureSource,
+                                                                          String featureId, String featureRecordId, FeatureFilter access) throws IOException {
         FilterFactory ff = new FilterFactoryImpl();
 
         Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
@@ -1948,10 +2030,15 @@ public class SpatialFeatureDatabaseHandler {
 
         And andFilter = ff.and(filter_featureId, filter_recordId);
 
-        return featureSource.getFeatures(andFilter);
+        return featureSource.getFeatures(access.and(andFilter));
     }
 
     private static FeatureCollection fetchFeaturesForFeatureId(SimpleFeatureSource featureSource, String featureId)
+            throws IOException {
+        return fetchFeaturesForFeatureId(featureSource, featureId, FeatureFilter.unrestricted());
+    }
+
+    private static FeatureCollection fetchFeaturesForFeatureId(SimpleFeatureSource featureSource, String featureId, FeatureFilter access)
             throws IOException {
 
         FilterFactory ff = new FilterFactoryImpl();
@@ -1959,7 +2046,7 @@ public class SpatialFeatureDatabaseHandler {
         Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
                 ff.literal(featureId), false);
 
-        return featureSource.getFeatures(filter_featureId);
+        return featureSource.getFeatures(access.and(filter_featureId));
     }
 
     public static void deleteSingleFeatureRecordsForFeatureId(ResourceTypeEnum georesource, String dbTableName,
@@ -2093,11 +2180,14 @@ public class SpatialFeatureDatabaseHandler {
     }
 
     public static FeatureCollection getValidGeoresourceFeatures(Date date, DataStore dataStore, String dbTableName, String simplifyGeometries) throws CQLException, IOException {
-        SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
-        FeatureCollection features = fetchFeaturesForDate(featureSource, date);
+        return getValidGeoresourceFeatures(date, dataStore, dbTableName, simplifyGeometries, FeatureFilter.unrestricted());
+    }
 
-        features = DateTimeUtil.fixDateResonseTypes(features);
-        features = GeometrySimplifierUtil.simplifyGeometriesAccordingToParameter(features, simplifyGeometries);
+    public static FeatureCollection getValidGeoresourceFeatures(Date date, DataStore dataStore, String dbTableName, String simplifyGeometries, FeatureFilter access) throws CQLException, IOException {
+        SimpleFeatureSource featureSource = dataStore.getFeatureSource(dbTableName);
+        FeatureCollection features = fetchFeaturesForDate(featureSource, date, access);
+
+        features = prepareReadFeatures(features, simplifyGeometries, access);
 
         return features;
     }

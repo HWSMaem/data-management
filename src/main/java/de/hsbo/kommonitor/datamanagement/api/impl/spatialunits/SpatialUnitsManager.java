@@ -44,6 +44,10 @@ import java.util.stream.Collectors;
 @Component
 public class SpatialUnitsManager {
 
+    @Autowired
+    private de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository spatialAccessGrants;
+
+
     private static Logger logger = LoggerFactory.getLogger(SpatialUnitsManager.class);
 
     private static final String MSG_SPATIAL_UNIT_EXISTS_ERROR = "spatialunit-exists-error";
@@ -564,7 +568,7 @@ public class SpatialUnitsManager {
 
         if (provider == null) {
             spatialUnitMeatadataEntities = spatialUnitsMetadataRepo.findAll().stream()
-                    .filter(MetadataSpatialUnitsEntity::isPublic)
+                    .filter(entity -> Boolean.TRUE.equals(entity.isPublic()))
                     .collect(Collectors.toList());
         } else {
             spatialUnitMeatadataEntities = spatialUnitsMetadataRepo.findAll().stream()
@@ -633,7 +637,7 @@ public class SpatialUnitsManager {
 
             String dbTableName = metadataEntity.getDbTableName();
 
-            String geoJson = SpatialFeatureDatabaseHandler.getAllFeatures(dbTableName, simplifyGeometries);
+            String geoJson = SpatialFeatureDatabaseHandler.getAllFeatures(dbTableName, simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, provider, spatialAccessGrants));
             return geoJson;
 
         } else {
@@ -661,7 +665,7 @@ public class SpatialUnitsManager {
 
             String dbTableName = metadataEntity.getDbTableName();
 
-            String geoJson = SpatialFeatureDatabaseHandler.getValidFeatures(date, dbTableName, simplifyGeometries);
+            String geoJson = SpatialFeatureDatabaseHandler.getValidFeatures(date, dbTableName, simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, provider, spatialAccessGrants));
             return geoJson;
 
         } else {
@@ -675,7 +679,7 @@ public class SpatialUnitsManager {
     private MetadataSpatialUnitsEntity fetchEntity(AuthInfoProvider provider, String spatialUnitId) throws ResourceNotFoundException {
         MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
         if (provider == null) {
-            if (metadataEntity == null || !metadataEntity.isPublic()) {
+            if (metadataEntity == null || !Boolean.TRUE.equals(metadataEntity.isPublic())) {
                 throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(), String.format("The requested resource '%s' " +
                         "was not found.", spatialUnitId));
             }
@@ -714,7 +718,7 @@ public class SpatialUnitsManager {
 
     public String getSingleSpatialUnitFeatureRecords(String spatialUnitId, String featureId, String simplifyGeometries,
                                                      AuthInfoProvider authInfoProvider) throws Exception {
-        logger.info("Retrieving single spatialUnit Feature records for Dataset '{}' and featureId '{}'", spatialUnitId, featureId);
+        logger.debug("Retrieving single spatialUnit Feature records for Dataset '{}' and featureId '{}'", spatialUnitId, featureId);
 
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = fetchEntity(authInfoProvider, spatialUnitId);
@@ -722,7 +726,7 @@ public class SpatialUnitsManager {
             String dbTableName = metadataEntity.getDbTableName();
 
             String geoJson = SpatialFeatureDatabaseHandler.getSingleFeatureRecordsByFeatureId(dbTableName, featureId,
-                    simplifyGeometries);
+                    simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, authInfoProvider, spatialAccessGrants));
             return geoJson;
 
         } else {
@@ -739,7 +743,7 @@ public class SpatialUnitsManager {
 
     public String getSingleSpatialUnitFeatureRecord(String spatialUnitId, String featureId, String featureRecordId,
                                                     String simplifyGeometries, AuthInfoProvider authInfoProvider) throws Exception {
-        logger.info(
+        logger.debug(
                 "Retrieving single spatialUnit Feature record for Dataset '{}' and featureId '{}' and recordId '{}'",
                 spatialUnitId, featureId, featureRecordId);
 
@@ -749,7 +753,7 @@ public class SpatialUnitsManager {
             String dbTableName = metadataEntity.getDbTableName();
 
             String geoJson = SpatialFeatureDatabaseHandler.getSingleFeatureRecordByRecordId(dbTableName, featureId,
-                    featureRecordId, simplifyGeometries);
+                    featureRecordId, simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, authInfoProvider, spatialAccessGrants));
             return geoJson;
 
         } else {

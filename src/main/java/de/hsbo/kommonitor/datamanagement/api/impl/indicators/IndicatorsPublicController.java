@@ -288,7 +288,7 @@ public class IndicatorsPublicController extends BasePathController implements In
 			String spatialUnitId,
 			String featureId) {
 
-		LOG.info(
+		LOG.debug(
 				"Received request to get public single indicator feature records for datasetId '{}' and spatialUnitId '{}' and featureId '{}'",
 				indicatorId, spatialUnitId, featureId);
 		String accept = request.getHeader("Accept");
@@ -309,7 +309,7 @@ public class IndicatorsPublicController extends BasePathController implements In
 			String featureId,
 			String featureRecordId) {
 
-		LOG.info(
+		LOG.debug(
 				"Received request to get public single indicator feature records for datasetId '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'",
 				indicatorId, spatialUnitId, featureId, featureRecordId);
 		String accept = request.getHeader("Accept");

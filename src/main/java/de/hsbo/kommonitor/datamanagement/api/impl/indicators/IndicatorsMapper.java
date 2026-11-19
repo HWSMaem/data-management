@@ -29,6 +29,12 @@ import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
 @Component
 public class IndicatorsMapper {
 
+    /** Preserve the established response shape without mutating persisted reference values. */
+    public static void clearRegionalReferenceValues(IndicatorOverviewType output) {
+        output.setRegionalReferenceValues(new ArrayList<>());
+    }
+
+
 	@Autowired
 	private IndicatorSpatialUnitsRepository indicatorSpatialUnitsRepo;
 
