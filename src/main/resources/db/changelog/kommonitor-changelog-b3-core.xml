@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="kommonitor" id="b3-core-grants-1" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+CREATE TABLE b3_spatial_access_grant (
+    id UUID PRIMARY KEY,
+    spatial_unit_id VARCHAR(255) NOT NULL,
+    organizational_unit_id VARCHAR(255) NOT NULL,
+    name TEXT NOT NULL CHECK (length(name) > 0),
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    UNIQUE (id, spatial_unit_id),
+    CONSTRAINT b3_grant_group_fk FOREIGN KEY (organizational_unit_id)
+        REFERENCES organizationalunits(organizationalunitid) ON DELETE CASCADE,
+    CONSTRAINT b3_grant_target_fk FOREIGN KEY (spatial_unit_id)
+        REFERENCES metadataspatialunits(datasetid) ON DELETE RESTRICT
+);
+CREATE INDEX b3_grant_target_idx ON b3_spatial_access_grant(spatial_unit_id);
+CREATE INDEX b3_grant_group_idx ON b3_spatial_access_grant(organizational_unit_id);
+CREATE TABLE b3_spatial_access_grant_feature (
+    grant_id UUID NOT NULL REFERENCES b3_spatial_access_grant(id) ON DELETE CASCADE,
+    feature_id TEXT NOT NULL CHECK (length(feature_id) > 0),
+    PRIMARY KEY (grant_id, feature_id)
+);
+CREATE TABLE b3_georesource_spatial_binding (
+    georesource_id VARCHAR(255) PRIMARY KEY,
+    spatial_unit_id VARCHAR(255) NOT NULL,
+    UNIQUE (georesource_id, spatial_unit_id),
+    CONSTRAINT b3_binding_geo_fk FOREIGN KEY (georesource_id)
+        REFERENCES metadatageoresources(datasetid) ON DELETE CASCADE,
+    CONSTRAINT b3_binding_target_fk FOREIGN KEY (spatial_unit_id)
+        REFERENCES metadataspatialunits(datasetid) ON DELETE CASCADE
+);
+CREATE TABLE b3_spatial_access_grant_georesource (
+    grant_id UUID NOT NULL,
+    georesource_id VARCHAR(255) NOT NULL,
+    spatial_unit_id VARCHAR(255) NOT NULL,
+    PRIMARY KEY (grant_id, georesource_id),
+    CONSTRAINT b3_link_grant_fk FOREIGN KEY (grant_id, spatial_unit_id)
+        REFERENCES b3_spatial_access_grant(id, spatial_unit_id) ON DELETE CASCADE,
+    CONSTRAINT b3_link_binding_fk FOREIGN KEY (georesource_id, spatial_unit_id)
+        REFERENCES b3_georesource_spatial_binding(georesource_id, spatial_unit_id) ON DELETE CASCADE
+);
+CREATE INDEX b3_link_binding_idx ON b3_spatial_access_grant_georesource(georesource_id, spatial_unit_id);
+
+-- Also covers database cascades from successful organizational-unit deletion.
+CREATE FUNCTION b3_remove_unused_binding() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM b3_georesource_spatial_binding b
+    WHERE b.georesource_id = OLD.georesource_id
+      AND NOT EXISTS (SELECT 1 FROM b3_spatial_access_grant_georesource l
+                      WHERE l.georesource_id = b.georesource_id);
+    RETURN OLD;
+END;
+$$;
+CREATE TRIGGER b3_cleanup_binding AFTER DELETE ON b3_spatial_access_grant_georesource
+    FOR EACH ROW EXECUTE FUNCTION b3_remove_unused_binding();
+
+CREATE FUNCTION b3_keep_grant_target() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.spatial_unit_id IS DISTINCT FROM OLD.spatial_unit_id THEN
+        RAISE EXCEPTION 'Grant target is immutable' USING ERRCODE = '23514', CONSTRAINT = 'b3_grant_target_immutable';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER b3_immutable_target BEFORE UPDATE OF spatial_unit_id ON b3_spatial_access_grant
+    FOR EACH ROW EXECUTE FUNCTION b3_keep_grant_target();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TABLE b3_spatial_access_grant_georesource;
+DROP FUNCTION b3_remove_unused_binding();
+DROP TABLE b3_georesource_spatial_binding;
+DROP TABLE b3_spatial_access_grant_feature;
+DROP TABLE b3_spatial_access_grant;
+DROP FUNCTION b3_keep_grant_target();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

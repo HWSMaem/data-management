@@ -2,6 +2,7 @@ package de.hsbo.kommonitor.datamanagement.api.impl.spatialunits;
 
 
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.*;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessTargetGuard;
 import de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
@@ -71,6 +72,9 @@ public class SpatialUnitsManager {
 
     @Autowired
     private SpatialUnitHierarchyManager spatialUnitHierarchyManager;
+
+    @Autowired
+    private SpatialAccessTargetGuard spatialAccessTargetGuard;
 
     @Autowired
     MessageResolver messageResolver;
@@ -319,6 +323,8 @@ public class SpatialUnitsManager {
     }
 
     public boolean deleteSpatialUnitDatasetById(String spatialUnitId) throws Exception {
+        // the global grant lock, target row, then grant check, before any feature/view/OGC/metadata side effect.
+        spatialAccessTargetGuard.assertDeletable(spatialUnitId);
         logger.info("Trying to delete spatialUnit dataset with datasetId '{}'", spatialUnitId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             boolean success = true;

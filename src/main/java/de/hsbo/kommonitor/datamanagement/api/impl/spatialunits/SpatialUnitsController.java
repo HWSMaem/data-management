@@ -1,5 +1,7 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.spatialunits;
 
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantException;
+
 import de.hsbo.kommonitor.datamanagement.api.SpatialUnitsApi;
 import de.hsbo.kommonitor.datamanagement.api.impl.BasePathController;
 import de.hsbo.kommonitor.datamanagement.api.impl.database.LastModificationManager;
@@ -120,6 +122,8 @@ public class SpatialUnitsController extends BasePathController implements Spatia
 			if (isDeleted)
 				return new ResponseEntity<>(HttpStatus.OK);
 
+		} catch (SpatialAccessGrantException e) {
+			return ResponseEntity.status(e.getStatus()).body(e.body());
 		} catch (Exception e) {
 			return ApiUtils.createResponseEntityFromException(e);
 		}
