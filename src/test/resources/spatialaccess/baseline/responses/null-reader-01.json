@@ -1,0 +1,73 @@
+{
+  "body" : {
+    "crs" : {
+      "properties" : {
+        "name" : "EPSG:4326"
+      },
+      "type" : "name"
+    },
+    "features" : [ {
+      "geometry" : {
+        "coordinates" : [ [ [ 7, 51.1 ], [ 7, 51.2 ], [ 7.1, 51.2 ], [ 7.1, 51.1 ], [ 7, 51.1 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_population_VIEW.3",
+      "properties" : {
+        "DATE_2021-01-01" : 30.0,
+        "DATE_2024-01-01" : 33.0,
+        "ID" : "SR3",
+        "NAME" : "SR3",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7, 51 ], [ 7, 51.1 ], [ 7.1, 51.1 ], [ 7.1, 51 ], [ 7, 51 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_population_VIEW.1",
+      "properties" : {
+        "DATE_2021-01-01" : 10.0,
+        "DATE_2024-01-01" : 11.0,
+        "ID" : "SR1",
+        "NAME" : "SR1",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7.1, 51 ], [ 7.1, 51.1 ], [ 7.2, 51.1 ], [ 7.2, 51 ], [ 7.1, 51 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_population_VIEW.2",
+      "properties" : {
+        "DATE_2021-01-01" : 20.0,
+        "DATE_2024-01-01" : 22.0,
+        "ID" : "SR2",
+        "NAME" : "SR2",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7.12, 51.1 ], [ 7.12, 51.2 ], [ 7.22, 51.2 ], [ 7.22, 51.1 ], [ 7.12, 51.1 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_population_VIEW.4",
+      "properties" : {
+        "DATE_2021-01-01" : 40.0,
+        "DATE_2024-01-01" : 44.0,
+        "ID" : "SR4",
+        "NAME" : "SR4 current",
+        "validStartDate" : "2023-01-01"
+      },
+      "type" : "Feature"
+    } ],
+    "type" : "FeatureCollection"
+  },
+  "contentDisposition" : "attachment; filename=IndicatorFeatures_b3-circle_b3-population.json",
+  "contentType" : "application/vnd.geo+json",
+  "route" : "GET /management/public/indicators/{indicatorId}/{spatialUnitId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

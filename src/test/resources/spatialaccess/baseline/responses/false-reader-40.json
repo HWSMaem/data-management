@@ -1,0 +1,136 @@
+{
+  "body" : [ {
+    "abbreviation" : null,
+    "applicableDates" : [ "2021-01-01", "2024-01-01" ],
+    "applicableSpatialUnits" : [ {
+      "isPublic" : false,
+      "ownerId" : "kreis",
+      "permissions" : [ "b3-read-a", "b3-read-b", "b3-read-more" ],
+      "spatialUnitId" : "b3-circle",
+      "spatialUnitName" : "Synthetic circle",
+      "userPermissions" : null
+    } ],
+    "characteristicValue" : null,
+    "creationType" : null,
+    "defaultClassificationMapping" : {
+      "classificationMethod" : "EQUAL_INTERVAL",
+      "classificationType" : "QUANTITATIVE",
+      "colorBrewerSchemeName" : null,
+      "individualColors" : null,
+      "items" : [ ],
+      "labels" : null,
+      "numClasses" : 5
+    },
+    "displayOrder" : 0,
+    "indicatorId" : "b3-population",
+    "indicatorName" : "Synthetic population",
+    "indicatorType" : null,
+    "interpretation" : null,
+    "isHeadlineIndicator" : false,
+    "isPublic" : false,
+    "lowestSpatialUnitForComputation" : null,
+    "metadata" : {
+      "contact" : null,
+      "databasis" : null,
+      "datasource" : null,
+      "description" : null,
+      "lastUpdate" : "2026-01-01",
+      "literature" : null,
+      "note" : null,
+      "sridEPSG" : null,
+      "updateInterval" : null
+    },
+    "ogcServices" : [ {
+      "defaultStyleName" : null,
+      "spatialUnit" : "Synthetic circle",
+      "wfsUrl" : null,
+      "wmsUrl" : null
+    } ],
+    "ownerId" : "kreis",
+    "permissions" : [ "b3-read-a", "b3-read-b", "b3-read-more" ],
+    "precision" : null,
+    "processDescription" : null,
+    "referenceDateNote" : null,
+    "referencedGeoresources" : null,
+    "referencedIndicators" : null,
+    "regionalReferenceValues" : [ {
+      "referenceDate" : "2021-01-01",
+      "regionalAverage" : 25.0,
+      "regionalSum" : 100.0,
+      "spatiallyUnassignable" : 0.0
+    }, {
+      "referenceDate" : "2024-01-01",
+      "regionalAverage" : 27.5,
+      "regionalSum" : 110.0,
+      "spatiallyUnassignable" : 0.0
+    } ],
+    "tags" : [ ],
+    "topicReference" : null,
+    "unit" : null,
+    "userPermissions" : [ "viewer" ]
+  }, {
+    "abbreviation" : null,
+    "applicableDates" : [ "2021-01-01", "2024-01-01" ],
+    "applicableSpatialUnits" : [ {
+      "isPublic" : false,
+      "ownerId" : "kreis",
+      "permissions" : [ "b3-read-b" ],
+      "spatialUnitId" : "b3-circle",
+      "spatialUnitName" : "Synthetic circle",
+      "userPermissions" : null
+    } ],
+    "characteristicValue" : null,
+    "creationType" : null,
+    "defaultClassificationMapping" : {
+      "classificationMethod" : "EQUAL_INTERVAL",
+      "classificationType" : "QUANTITATIVE",
+      "colorBrewerSchemeName" : null,
+      "individualColors" : null,
+      "items" : [ ],
+      "labels" : null,
+      "numClasses" : 5
+    },
+    "displayOrder" : 1,
+    "indicatorId" : "b3-different-rights",
+    "indicatorName" : "Different metadata and join readers",
+    "indicatorType" : null,
+    "interpretation" : null,
+    "isHeadlineIndicator" : false,
+    "isPublic" : false,
+    "lowestSpatialUnitForComputation" : null,
+    "metadata" : {
+      "contact" : null,
+      "databasis" : null,
+      "datasource" : null,
+      "description" : null,
+      "lastUpdate" : "2026-01-01",
+      "literature" : null,
+      "note" : null,
+      "sridEPSG" : null,
+      "updateInterval" : null
+    },
+    "ogcServices" : [ {
+      "defaultStyleName" : null,
+      "spatialUnit" : "Synthetic circle",
+      "wfsUrl" : null,
+      "wmsUrl" : null
+    } ],
+    "ownerId" : "kreis",
+    "permissions" : [ "b3-read-a" ],
+    "precision" : null,
+    "processDescription" : null,
+    "referenceDateNote" : null,
+    "referencedGeoresources" : null,
+    "referencedIndicators" : null,
+    "regionalReferenceValues" : [ ],
+    "tags" : [ ],
+    "topicReference" : null,
+    "unit" : null,
+    "userPermissions" : [ "viewer" ]
+  } ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/indicators",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

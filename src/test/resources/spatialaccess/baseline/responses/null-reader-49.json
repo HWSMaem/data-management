@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "java.lang.NullPointerException",
+    "message" : null,
+    "type" : "NullPointerException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "POST /management/public/georesources/filter",
+  "status" : 500,
+  "wwwAuthenticate" : null
+}

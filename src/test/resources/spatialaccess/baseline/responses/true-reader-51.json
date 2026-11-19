@@ -1,0 +1,45 @@
+{
+  "body" : {
+    "aoiColor" : null,
+    "availablePeriodsOfValidity" : [ {
+      "endDate" : null,
+      "startDate" : "2020-01-01"
+    } ],
+    "datasetName" : "Linked A",
+    "georesourceId" : "b3-geo-a",
+    "isAOI" : false,
+    "isLOI" : false,
+    "isPOI" : true,
+    "isPublic" : true,
+    "loiColor" : null,
+    "loiDashArrayString" : null,
+    "loiWidth" : 1,
+    "metadata" : {
+      "contact" : null,
+      "databasis" : null,
+      "datasource" : null,
+      "description" : null,
+      "lastUpdate" : "2026-01-01",
+      "literature" : null,
+      "note" : null,
+      "sridEPSG" : 4326,
+      "updateInterval" : null
+    },
+    "ownerId" : "kreis",
+    "permissions" : [ "b3-geo-read-a", "b3-geo-read-b" ],
+    "poiMarkerColor" : null,
+    "poiMarkerStyle" : "symbol",
+    "poiMarkerText" : null,
+    "poiSymbolBootstrap3Name" : null,
+    "poiSymbolColor" : null,
+    "topicReference" : null,
+    "userPermissions" : null,
+    "wfsUrl" : null,
+    "wmsUrl" : null
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/georesources/{georesourceId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

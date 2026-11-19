@@ -1,0 +1,8 @@
+{
+  "body" : [ ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/spatial-units",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "java.lang.NullPointerException",
+    "message" : null,
+    "type" : "NullPointerException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/indicators",
+  "status" : 500,
+  "wwwAuthenticate" : null
+}

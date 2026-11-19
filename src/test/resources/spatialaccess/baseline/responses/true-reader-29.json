@@ -1,0 +1,28 @@
+{
+  "body" : {
+    "crs" : {
+      "properties" : {
+        "name" : "EPSG:4326"
+      },
+      "type" : "name"
+    },
+    "features" : [ {
+      "geometry" : {
+        "coordinates" : [ 7.05, 51.05 ],
+        "type" : "Point"
+      },
+      "id" : "b3_geo_a.1",
+      "properties" : {
+        "ID" : "inside-sr1",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    } ],
+    "type" : "FeatureCollection"
+  },
+  "contentDisposition" : "attachment; filename=Georesource_b3-geo-a_featureDatabaseRecords_inside-sr1.json",
+  "contentType" : "application/vnd.geo+json",
+  "route" : "GET /management/public/georesources/{georesourceId}/singleFeature/{featureId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

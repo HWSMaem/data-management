@@ -1,0 +1,65 @@
+{
+  "body" : {
+    "crs" : {
+      "properties" : {
+        "name" : "EPSG:4326"
+      },
+      "type" : "name"
+    },
+    "features" : [ {
+      "geometry" : {
+        "coordinates" : [ [ [ 7, 51.1 ], [ 7, 51.2 ], [ 7.1, 51.2 ], [ 7.1, 51.1 ], [ 7, 51.1 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_circle_features.3",
+      "properties" : {
+        "ID" : "SR3",
+        "NAME" : "SR3",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7, 51 ], [ 7, 51.1 ], [ 7.1, 51.1 ], [ 7.1, 51 ], [ 7, 51 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_circle_features.1",
+      "properties" : {
+        "ID" : "SR1",
+        "NAME" : "SR1",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7.1, 51 ], [ 7.1, 51.1 ], [ 7.2, 51.1 ], [ 7.2, 51 ], [ 7.1, 51 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_circle_features.2",
+      "properties" : {
+        "ID" : "SR2",
+        "NAME" : "SR2",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    }, {
+      "geometry" : {
+        "coordinates" : [ [ [ 7.12, 51.1 ], [ 7.12, 51.2 ], [ 7.22, 51.2 ], [ 7.22, 51.1 ], [ 7.12, 51.1 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_circle_features.5",
+      "properties" : {
+        "ID" : "SR4",
+        "NAME" : "SR4 current",
+        "validStartDate" : "2023-01-01"
+      },
+      "type" : "Feature"
+    } ],
+    "type" : "FeatureCollection"
+  },
+  "contentDisposition" : "attachment; filename=SpatialUnitFeatures_b3-circle_2024-1-1.json",
+  "contentType" : "application/vnd.geo+json",
+  "route" : "GET /management/spatial-units/{spatialUnitId}/{year}/{month}/{day}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

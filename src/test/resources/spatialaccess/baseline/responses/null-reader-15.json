@@ -1,0 +1,13 @@
+{
+  "body" : [ {
+    "DATE_2021-01-01" : "10",
+    "DATE_2024-01-01" : "11",
+    "ID" : "SR1",
+    "fid" : "1"
+  } ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/indicators/{indicatorId}/{spatialUnitId}/singleFeature/{featureId}/singleFeatureRecord/{featureRecordId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

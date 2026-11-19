@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException",
+    "message" : "Tried to get spatialUnit features, but no dataset existes with datasetId SR1",
+    "type" : "ResourceNotFoundException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/spatial-units/{spatialUnitId}/singleFeature/{featureId}",
+  "status" : 404,
+  "wwwAuthenticate" : null
+}

@@ -1,0 +1,8 @@
+{
+  "body" : [ ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "POST /management/indicators/filter",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

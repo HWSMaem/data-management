@@ -1,0 +1,11 @@
+{
+  "body" : {
+    "ID" : "String",
+    "validStartDate" : "Date"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/georesources/{georesourceId}/schema",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

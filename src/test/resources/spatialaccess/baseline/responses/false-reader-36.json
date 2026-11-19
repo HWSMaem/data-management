@@ -1,0 +1,29 @@
+{
+  "body" : {
+    "crs" : {
+      "properties" : {
+        "name" : "EPSG:4326"
+      },
+      "type" : "name"
+    },
+    "features" : [ {
+      "geometry" : {
+        "coordinates" : [ [ [ 7, 51 ], [ 7, 51.1 ], [ 7.1, 51.1 ], [ 7.1, 51 ], [ 7, 51 ] ] ],
+        "type" : "Polygon"
+      },
+      "id" : "b3_circle_features.1",
+      "properties" : {
+        "ID" : "SR1",
+        "NAME" : "SR1",
+        "validStartDate" : "2020-01-01"
+      },
+      "type" : "Feature"
+    } ],
+    "type" : "FeatureCollection"
+  },
+  "contentDisposition" : "attachment; filename=SpatialUnit_b3-circle_featureDatabaseRecords_SR1.json",
+  "contentType" : "application/vnd.geo+json",
+  "route" : "GET /management/spatial-units/{spatialUnitId}/singleFeature/{featureId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

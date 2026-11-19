@@ -1,0 +1,8 @@
+{
+  "body" : "",
+  "contentDisposition" : null,
+  "contentType" : null,
+  "route" : "GET /management/indicators/{indicatorId}/{spatialUnitId}/export",
+  "status" : 403,
+  "wwwAuthenticate" : "Bearer"
+}

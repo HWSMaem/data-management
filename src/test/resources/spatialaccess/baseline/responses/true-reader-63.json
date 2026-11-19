@@ -1,0 +1,15 @@
+{
+  "body" : {
+    "description" : null,
+    "hierarchyId" : "b3-hierarchy",
+    "isPublic" : true,
+    "mandantId" : "kreis",
+    "members" : [ ],
+    "name" : "Synthetic hierarchy"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/spatial-unit-hierarchies/{hierarchyId}",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

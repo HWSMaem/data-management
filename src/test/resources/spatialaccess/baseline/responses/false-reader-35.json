@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException",
+    "message" : "The requested resource 'b3-circle' was not found.",
+    "type" : "ResourceNotFoundException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/spatial-units/{spatialUnitId}/{year}/{month}/{day}",
+  "status" : 404,
+  "wwwAuthenticate" : null
+}

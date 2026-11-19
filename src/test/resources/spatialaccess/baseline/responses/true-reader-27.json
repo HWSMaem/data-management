@@ -1,0 +1,20 @@
+{
+  "body" : [ {
+    "ID" : "border-sr1-sr2",
+    "validStartDate" : "2020-01-01"
+  }, {
+    "ID" : "inside-sr1",
+    "validStartDate" : "2020-01-01"
+  }, {
+    "ID" : "inside-sr3",
+    "validStartDate" : "2020-01-01"
+  }, {
+    "ID" : "sr4-old-only",
+    "validStartDate" : "2020-01-01"
+  } ],
+  "contentDisposition" : "attachment; filename=GeoresourceFeatures_b3-geo-a_2024-1-1_withoutGeometry.json",
+  "contentType" : "application/vnd.geo+json",
+  "route" : "GET /management/public/georesources/{georesourceId}/{year}/{month}/{day}/without-geometry",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

@@ -1,0 +1,48 @@
+{
+  "body" : [ {
+    "DATE_2021-01-01" : "10",
+    "DATE_2024-01-01" : "11",
+    "ID" : "SR1",
+    "NAME" : "SR1",
+    "fid" : "1",
+    "validEndDate" : null,
+    "validStartDate" : "2020-01-01"
+  }, {
+    "DATE_2021-01-01" : "20",
+    "DATE_2024-01-01" : "22",
+    "ID" : "SR2",
+    "NAME" : "SR2",
+    "fid" : "2",
+    "validEndDate" : null,
+    "validStartDate" : "2020-01-01"
+  }, {
+    "DATE_2021-01-01" : "30",
+    "DATE_2024-01-01" : "33",
+    "ID" : "SR3",
+    "NAME" : "SR3",
+    "fid" : "3",
+    "validEndDate" : null,
+    "validStartDate" : "2020-01-01"
+  }, {
+    "DATE_2021-01-01" : "40",
+    "DATE_2024-01-01" : "44",
+    "ID" : "SR4",
+    "NAME" : "SR4 current",
+    "fid" : "4",
+    "validEndDate" : null,
+    "validStartDate" : "2023-01-01"
+  }, {
+    "DATE_2021-01-01" : "40",
+    "DATE_2024-01-01" : "44",
+    "ID" : "SR4",
+    "NAME" : "SR4 old",
+    "fid" : "4",
+    "validEndDate" : "2022-12-31",
+    "validStartDate" : "2020-01-01"
+  } ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/indicators/{indicatorId}/{spatialUnitId}/without-geometry",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

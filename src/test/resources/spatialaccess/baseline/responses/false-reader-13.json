@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException",
+    "message" : "The requested resource for indicator 'b3-population' and spatial unit 'b3-circle' was not found.",
+    "type" : "ResourceNotFoundException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/indicators/{indicatorId}/{spatialUnitId}/singleFeature/{featureId}",
+  "status" : 404,
+  "wwwAuthenticate" : null
+}

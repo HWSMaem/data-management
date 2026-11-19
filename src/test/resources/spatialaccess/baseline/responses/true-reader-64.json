@@ -1,0 +1,8 @@
+{
+  "body" : [ "viewer" ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/indicators/{indicatorId}/permissions",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

@@ -1,0 +1,8 @@
+{
+  "body" : "",
+  "contentDisposition" : null,
+  "contentType" : null,
+  "route" : "GET /management/spatial-units/{spatialUnitId}/singleFeature/{featureId}/singleFeatureRecord/{featureRecordId}",
+  "status" : 403,
+  "wwwAuthenticate" : "Bearer"
+}

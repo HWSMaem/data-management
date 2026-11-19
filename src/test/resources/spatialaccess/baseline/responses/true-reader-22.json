@@ -1,0 +1,32 @@
+{
+  "body" : [ {
+    "srid" : 4326,
+    "features" : [ {
+      "ID" : "border-sr1-sr2",
+      "geometry" : "POINT (7.1 51.05)",
+      "validEndDate" : null,
+      "validStartDate" : "2020-01-01T00:00:00Z"
+    }, {
+      "ID" : "inside-sr1",
+      "geometry" : "POINT (7.05 51.05)",
+      "validEndDate" : null,
+      "validStartDate" : "2020-01-01T00:00:00Z"
+    }, {
+      "ID" : "inside-sr3",
+      "geometry" : "POINT (7.05 51.15)",
+      "validEndDate" : null,
+      "validStartDate" : "2020-01-01T00:00:00Z"
+    }, {
+      "ID" : "sr4-old-only",
+      "geometry" : "POINT (7.11 51.15)",
+      "validEndDate" : null,
+      "validStartDate" : "2020-01-01T00:00:00Z"
+    } ],
+    "table" : "b3_geo_a"
+  } ],
+  "contentDisposition" : "attachment; filename=kommonitor-export-b3-geo-a.gpkg",
+  "contentType" : "application/octet-stream",
+  "route" : "GET /management/georesources/{georesourceId}/{year}/{month}/{day}/export",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

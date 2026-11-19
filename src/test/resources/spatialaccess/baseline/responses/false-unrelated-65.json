@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException",
+    "message" : "The requested resource 'b3-population' was not found.",
+    "type" : "ResourceNotFoundException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/indicators/{indicatorId}/{spatialUnitId}/permissions",
+  "status" : 404,
+  "wwwAuthenticate" : null
+}

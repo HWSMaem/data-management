@@ -1,0 +1,44 @@
+{
+  "body" : [ {
+    "availablePeriodsOfValidity" : [ {
+      "endDate" : null,
+      "startDate" : "2020-01-01"
+    }, {
+      "endDate" : "2022-12-31",
+      "startDate" : "2020-01-01"
+    }, {
+      "endDate" : null,
+      "startDate" : "2023-01-01"
+    } ],
+    "hierarchies" : [ ],
+    "isOutlineLayer" : false,
+    "isPublic" : true,
+    "mandantId" : "kreis",
+    "metadata" : {
+      "contact" : null,
+      "databasis" : null,
+      "datasource" : null,
+      "description" : null,
+      "lastUpdate" : "2026-01-01",
+      "literature" : null,
+      "note" : null,
+      "sridEPSG" : 4326,
+      "updateInterval" : null
+    },
+    "outlineColor" : null,
+    "outlineDashArrayString" : null,
+    "outlineWidth" : 3,
+    "ownerId" : "kreis",
+    "permissions" : [ "b3-spatial-a", "b3-spatial-b" ],
+    "spatialUnitId" : "b3-circle",
+    "spatialUnitLevel" : "Synthetic circle",
+    "userPermissions" : [ ],
+    "wfsUrl" : null,
+    "wmsUrl" : null
+  } ],
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/spatial-units",
+  "status" : 200,
+  "wwwAuthenticate" : null
+}

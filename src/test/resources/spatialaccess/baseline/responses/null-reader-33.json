@@ -1,0 +1,12 @@
+{
+  "body" : {
+    "label" : "java.lang.NullPointerException",
+    "message" : "Cannot invoke \"java.lang.Boolean.booleanValue()\" because the return value of \"de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity.isPublic()\" is null",
+    "type" : "NullPointerException"
+  },
+  "contentDisposition" : null,
+  "contentType" : "application/json",
+  "route" : "GET /management/public/spatial-units/{spatialUnitId}/allFeatures",
+  "status" : 500,
+  "wwwAuthenticate" : null
+}

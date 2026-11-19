@@ -1,0 +1,8 @@
+{
+  "body" : "",
+  "contentDisposition" : null,
+  "contentType" : null,
+  "route" : "GET /management/georesources/{georesourceId}/allFeatures/export",
+  "status" : 403,
+  "wwwAuthenticate" : "Bearer"
+}
