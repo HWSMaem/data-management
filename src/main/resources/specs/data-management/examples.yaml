@@ -1009,3 +1009,48 @@ components:
         spatial-units: "2024-05-01T07:20:00Z"
         topics: "2024-04-30T16:10:00Z"
         web-services: "2024-05-02T11:05:00Z"
+
+    # Synthetische Grantbeispiele für die beiden disjunkten Eingabemodi.
+    SpatialAccessGrantListInput:
+      summary: Listenfreigabe für eine synthetische Raumebene
+      value:
+        spatialUnitId: synthetic-districts
+        organizationalUnitId: synthetic-municipality
+        name: Gebietsauswahl
+        featureIds: [SR1, SR2]
+        georesourceIds: []
+    SpatialAccessGrantReferenceInput:
+      summary: Referenzfreigabe ohne explizite Kennungsmenge
+      value:
+        spatialUnitId: synthetic-districts
+        organizationalUnitId: synthetic-municipality
+        name: Referenzgebiet
+        referenceSpatialUnitId: synthetic-regions
+        referenceFeatureId: REGION1
+    SpatialAccessGrantOverview:
+      summary: Gespeicherte synthetische Listenfreigabe
+      value:
+        id: 00000000-0000-4000-8000-000000000001
+        spatialUnitId: synthetic-districts
+        organizationalUnitId: synthetic-municipality
+        name: Gebietsauswahl
+        featureIds: [SR1, SR2]
+        georesourceIds: []
+        createdAt: '2026-01-01T00:00:00Z'
+        updatedAt: '2026-01-01T00:00:00Z'
+    SpatialAccessGrantEffectiveSubset:
+      summary: Wirksame Teilmenge im Ein-Gruppen-Kontext
+      value:
+        resultType: TEILMENGE
+        featureIds: [SR1, SR2]
+        contributingGrantIds: [00000000-0000-4000-8000-000000000001]
+    SpatialAccessGrantEffectiveUnrestricted:
+      summary: Unbeschränkter Ein-Gruppen-Kontext ohne featureIds
+      value:
+        resultType: UNBESCHRAENKT
+        contributingGrantIds: []
+    SpatialAccessGrantEffectiveNoReadAccess:
+      summary: Reguläres Vorschauergebnis ohne Leserecht
+      value:
+        resultType: KEIN_LESERECHT
+        contributingGrantIds: []
