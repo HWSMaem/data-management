@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!-- A real synthetic 5.3 database, not changelogSync or an empty upgrade. -->
+    <include file="db/changelog/kommonitor-changelog-5.0.0.xml"/>
+    <include file="db/changelog/kommonitor-changelog-5.1.0.xml"/>
+    <include file="db/changelog/kommonitor-changelog-5.1.1.xml"/>
+    <include file="db/changelog/kommonitor-changelog-5.2.0.xml"/>
+    <include file="db/changelog/kommonitor-changelog-5.3.0.xml"/>
+</databaseChangeLog>
