@@ -5,6 +5,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.OrganizationalUn
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentService;
 import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesController;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProviderFactory;
 import de.hsbo.kommonitor.datamanagement.spatialaccess.baseline.BaselineRightsProbe;
@@ -17,6 +18,7 @@ import org.springframework.orm.jpa.SharedEntityManagerCreator;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
 /** Real CRUD on the probe's database. Product readers retain their actual JPA repositories
@@ -34,6 +36,12 @@ public final class IntegratedRightsHarness implements RightsHarness {
 
     @Override public void start(BaselineRightsProbe baseline) throws Exception {
         probe = baseline;
+        // The fixture mocks non-repository dependencies. Empty georesource exports need the
+        // real export resolver as well as the real resolver used by the manager filter.
+        var resolver = new SpatialAccessResolver();
+        probe.beans().put(SpatialAccessResolver.class, resolver);
+        var readers = java.util.Objects.requireNonNull(probe.mvc().getDispatcherServlet().getWebApplicationContext());
+        ReflectionTestUtils.setField(readers.getBean(GeoresourcesController.class), "spatialAccessResolver", resolver);
         var emf = probe.entityManagerFactory();
         EntityManager em = SharedEntityManagerCreator.createSharedEntityManager(emf);
         var repositories = new JpaRepositoryFactory(em);
