@@ -2,7 +2,7 @@ package de.hsbo.kommonitor.datamanagement.spatialaccess.crud;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.*;
-import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.georesources.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.*;
@@ -242,6 +242,100 @@ class SpatialAccessGrantCrudTest {
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(SpatialAccessGrantException.class,
                 () -> manager.update(grant.getId(), replacement, owner)).getStatus());
         assertEquals(Set.of(), manager.get(grant.getId(), admin).getGeoresourceIds());
+    }
+
+    @Test void conflictingPutPreservesEveryGrantFeatureLinkAndBinding() throws Exception {
+        addTarget("second");
+        manager.create(input("b3-circle", "SR1", "SR2").georesourceIds(Set.of("b3-geo-a")), admin);
+        var loser = manager.create(input("second", "SR3").georesourceIds(Set.of("b3-geo-b")), admin);
+        var before = grantState();
+        mvc.perform(put(ROOT + "/" + loser.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content(body("second", "[\"SR1\",\"SR4\"]", "[\"b3-geo-a\"]")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_GRANT"));
+        assertEquals(before, grantState(), "Rejected PUT must preserve full rows, including timestamps and the old link");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown-group", "foreign-group", "unknown-geo", "invisible-geo", "viewer-geo"})
+    void invalidPutPreservesEveryGrantFeatureLinkAndBinding(String variant) throws Exception {
+        sql("INSERT INTO organizationalunits(organizationalunitid,name,contact,ismandant,keycloakid) VALUES ('foreign','foreign','synthetic',true,'00000000-0000-0000-0000-000000000066')");
+        var stored = manager.create(input("b3-circle", "SR1", "SR4").georesourceIds(Set.of("b3-geo-b")), admin);
+        manager.create(input("b3-circle", "SR2").georesourceIds(Set.of("b3-geo-b")), admin);
+        String payload = body("b3-circle", "[\"SR3\"]", "[\"b3-geo-b\"]");
+        if (variant.equals("unknown-group")) payload = payload.replace("kommune_a", "unknown-group");
+        if (variant.equals("foreign-group")) payload = payload.replace("kommune_a", "foreign");
+        if (variant.equals("unknown-geo")) payload = payload.replace("b3-geo-b", "unknown-geo");
+        if (variant.endsWith("-geo") && !variant.equals("unknown-geo")) {
+            sql("UPDATE metadatageoresources SET owner_organizationalunitid='kommune_b' WHERE datasetid='b3-geo-a'");
+            if (variant.equals("invisible-geo")) sql("DELETE FROM metadatageoresources_permissions WHERE metadatageoresources_id='b3-geo-a'");
+            // A has a viewer permission on geo-a, while kreis still owns the target.
+            when(providers.createAuthInfoProvider()).thenReturn(provider("kreis", "kommune_a"));
+            payload = payload.replace("b3-geo-b", "b3-geo-a");
+        }
+        var before = grantState();
+        String safeError = mvc.perform(put(ROOT + "/" + stored.getId()).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_GRANT"))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(safeError.contains("Linked A"), "Errors must not disclose foreign resource metadata");
+        assertFalse(safeError.contains("00000000-0000-0000-0000-000000000066"));
+        assertEquals(before, grantState(), "Rejected PUT must preserve all grants, IDs, links and bindings");
+    }
+
+    @Test void actualGeoresourceDeletePreservesMultipleGrantsAndUnrelatedLinks() throws Exception {
+        // LIKE INCLUDING ALL copied geo-a's serial default into unrelated synthetic
+        // tables. Confirm that fixture-only dependency, then detach the two defaults.
+        // Otherwise dropping geo-a's owned sequence fails for an artificial reason.
+        try (var c = fixture.connection(); var s = c.createStatement()) {
+            c.setAutoCommit(false);
+            try {
+                SQLException dependency = assertThrows(SQLException.class, () -> s.execute("DROP TABLE b3_geo_a"));
+                assertEquals("2BP01", dependency.getSQLState());
+                assertTrue(dependency.getMessage().contains("b3_geo_a_fid_seq"));
+                System.out.println("B3_DELETE_FIXTURE_DEPENDENCY " + dependency.getMessage());
+            } finally { c.rollback(); }
+        }
+        sql("ALTER TABLE b3_geo_b ALTER COLUMN fid DROP DEFAULT; ALTER TABLE b3_geo_unlinked ALTER COLUMN fid DROP DEFAULT");
+        var first = manager.create(input("b3-circle", "SR1", "SR2")
+                .georesourceIds(Set.of("b3-geo-a", "b3-geo-b")), admin);
+        var second = manager.create(input("b3-circle", "SR3").organizationalUnitId("kommune_b")
+                .georesourceIds(Set.of("b3-geo-a")), admin);
+        var before = grantState();
+        var repositories = new JpaRepositoryFactory(em);
+        var deleteManager = new GeoresourcesManager();
+        ReflectionTestUtils.setField(deleteManager, "georesourcesMetadataRepo", repositories.getRepository(GeoresourcesMetadataRepository.class));
+        ReflectionTestUtils.setField(deleteManager, "indicatorsManager", mock(IndicatorsManager.class));
+        ReflectionTestUtils.setField(deleteManager, "scriptManager", mock(de.hsbo.kommonitor.datamanagement.api.impl.scripts.ScriptManager.class));
+        ReflectionTestUtils.setField(deleteManager, "ogcServiceManager", mock(OGCWebServiceManager.class));
+        var proxy = new ProxyFactory(deleteManager);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(context.getBean(JpaTransactionManager.class), new AnnotationTransactionAttributeSource()));
+        var controller = new GeoresourcesController(JsonMapper.builder().build(), mock(jakarta.servlet.http.HttpServletRequest.class));
+        ReflectionTestUtils.setField(controller, "georesourcesManager", proxy.getProxy());
+        ReflectionTestUtils.setField(controller, "lastModManager", mock(LastModificationManager.class));
+        String url;
+        try (var c = fixture.connection()) { url = c.getMetaData().getURL(); }
+        var uri = java.net.URI.create(url.substring(5));
+        var env = new org.springframework.mock.env.MockEnvironment().withProperty("database.host", uri.getHost())
+                .withProperty("database.port", Integer.toString(uri.getPort())).withProperty("database.name", "b3_fixture")
+                .withProperty("spring.datasource.url", url).withProperty("spring.datasource.username", "b3_fixture")
+                .withProperty("spring.datasource.password", "synthetic-test-only");
+        new de.hsbo.kommonitor.datamanagement.features.management.DatabaseHelperUtil(spatialUnits,
+                repositories.getRepository(GeoresourcesMetadataRepository.class),
+                repositories.getRepository(de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsMetadataRepository.class), env);
+        var deleteMvc = MockMvcBuilders.standaloneSetup(controller).build();
+        deleteMvc.perform(delete("/management/georesources/b3-geo-a")).andExpect(status().isOk());
+        var after = grantState();
+        assertEquals(before.get("b3_spatial_access_grant"), after.get("b3_spatial_access_grant"));
+        assertEquals(before.get("b3_spatial_access_grant_feature"), after.get("b3_spatial_access_grant_feature"));
+        assertEquals(Set.of("SR1", "SR2"), manager.get(first.getId(), admin).getFeatureIds());
+        assertEquals(Set.of("SR3"), manager.get(second.getId(), admin).getFeatureIds());
+        assertEquals(Set.of("b3-geo-b"), manager.get(first.getId(), admin).getGeoresourceIds());
+        assertEquals(Set.of(), manager.get(second.getId(), admin).getGeoresourceIds());
+        assertEquals(1, count("b3_spatial_access_grant_georesource"));
+        assertEquals(1, count("b3_georesource_spatial_binding"));
+        assertEquals(0, scalar("SELECT count(*) FROM metadatageoresources WHERE datasetid='b3-geo-a'"));
+        assertEquals(0, scalar("SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='b3_geo_a'"));
+        assertEquals(4, count("b3_geo_b"));
     }
 
     @Test void bindingAllowsSameTargetRejectsAnotherAndReleasesAfterLastLink() throws Exception {
@@ -510,5 +604,20 @@ class SpatialAccessGrantCrudTest {
                 "indicatorspatialunits", "metadatageoresources", "metadataindicators_permissions", "indicatorspatialunits_permissions",
                 "metadataspatialunits_permissions", "metadatageoresources_permissions")) result.put(table, count(table));
         return result;
+    }
+
+    /** Database rows, not a reimplementation of the grant update algorithm. */
+    private Map<String, List<String>> grantState() throws Exception {
+        Map<String, List<String>> snapshot = new TreeMap<>();
+        for (String table : List.of("b3_spatial_access_grant", "b3_spatial_access_grant_feature",
+                "b3_spatial_access_grant_georesource", "b3_georesource_spatial_binding")) {
+            List<String> rows = new ArrayList<>();
+            try (var c = fixture.connection(); var s = c.createStatement();
+                 var r = s.executeQuery("SELECT row_to_json(t)::text FROM " + table + " t ORDER BY row_to_json(t)::text")) {
+                while (r.next()) rows.add(r.getString(1));
+            }
+            snapshot.put(table, rows);
+        }
+        return snapshot;
     }
 }

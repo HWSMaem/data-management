@@ -125,6 +125,54 @@ class SpatialAccessFilterTest {
         assertEquals(2, json(get("/management/indicators/b3-population")).path("regionalReferenceValues").size());
     }
 
+    @Test void twoAreaSubtractionCaseHidesSum33AndTheBlockedValue22() throws Exception {
+        // Exclusive TD04 variant. Restore all changed fixture rows for subsequent tests.
+        try (var c = harness.database.connection(); var s = c.createStatement()) {
+            s.executeUpdate("DELETE FROM b3_circle_features WHERE \"ID\" IN ('SR3','SR4')");
+            s.executeUpdate("DELETE FROM \"b3_population_VALUES\" WHERE \"ID\" IN ('SR3','SR4')");
+            s.executeUpdate("DELETE FROM metadataindicators_regionalreferencevalues WHERE dataset_id='b3-population'");
+            s.executeUpdate("INSERT INTO metadataindicators_regionalreferencevalues VALUES ('b3-population','b3-sum-2024')");
+            s.executeUpdate("UPDATE regionalreferencevaluetype SET regionalsum=33,regionalaverage=16.5 WHERE mappingid='b3-sum-2024'");
+        }
+        harness.em.clear();
+        try {
+            harness.principal("kreis");
+            JsonNode control = json(get("/management/indicators/b3-population"));
+            assertEquals(1, control.path("regionalReferenceValues").size());
+            assertEquals(33.0, control.path("regionalReferenceValues").get(0).path("regionalSum").asDouble());
+            JsonNode values = json(get("/management/indicators/b3-population/b3-circle/2024/6/30/without-geometry"));
+            assertEquals(2, values.size());
+            assertEquals(Set.of("SR1", "SR2"), ids(get("/management/indicators/b3-population/b3-circle/2024/6/30"), false));
+            Map<String, Double> expected = Map.of("SR1", 11.0, "SR2", 22.0);
+            for (JsonNode row : values) assertEquals(expected.get(row.path("ID").asText()), row.path("DATE_2024-01-01").asDouble());
+            harness.principal("kommune_a");
+            for (String path : List.of("/management/indicators", "/management/indicators/filter", "/management/indicators/b3-population")) {
+                JsonNode body = json(path.endsWith("/filter") ? post(path) : get(path));
+                JsonNode indicator = body.isArray() ? find(body, "indicatorId", "b3-population") : body;
+                assertEquals(JSON.createArrayNode(), indicator.get("regionalReferenceValues"), path);
+            }
+            JsonNode restricted = json(get("/management/indicators/b3-population/b3-circle/2024/6/30/without-geometry"));
+            assertEquals(1, restricted.size());
+            assertEquals("SR1", restricted.get(0).path("ID").asText());
+            assertEquals(11.0, restricted.get(0).path("DATE_2024-01-01").asDouble());
+            assertEquals(Set.of("SR1"), ids(get("/management/indicators/b3-population/b3-circle/2024/6/30"), false));
+            harness.principal("kreis");
+            assertEquals(33.0, json(get("/management/indicators/b3-population")).path("regionalReferenceValues").get(0).path("regionalSum").asDouble(),
+                    "Response filtering must leave the stored reference sum intact");
+        } finally {
+            try (var c = harness.database.connection(); var s = c.createStatement()) {
+                s.executeUpdate("INSERT INTO \"b3_population_VALUES\" SELECT * FROM \"b3_rights_VALUES\" WHERE \"ID\" IN ('SR3','SR4')");
+                s.executeUpdate("INSERT INTO b3_circle_features (fid,\"ID\",\"NAME\",\"validStartDate\",\"validEndDate\",geometry) VALUES "
+                        + "(3,'SR3','SR3','2020-01-01',NULL,ST_MakeEnvelope(7.0,51.1,7.1,51.2,4326)),"
+                        + "(4,'SR4','SR4 old','2020-01-01','2022-12-31',ST_MakeEnvelope(7.1,51.1,7.2,51.2,4326)),"
+                        + "(5,'SR4','SR4 current','2023-01-01',NULL,ST_MakeEnvelope(7.12,51.1,7.22,51.2,4326))");
+                s.executeUpdate("INSERT INTO metadataindicators_regionalreferencevalues VALUES ('b3-population','b3-sum-2021')");
+                s.executeUpdate("UPDATE regionalreferencevaluetype SET regionalsum=110,regionalaverage=27.5 WHERE mappingid='b3-sum-2024'");
+            }
+            harness.em.clear();
+        }
+    }
+
     @Test void multipleGroupsUnionAndAnUnrestrictedReaderPreserveD3() throws Exception {
         harness.principal("kommune_a", "kommune_b");
         assertEquals(Set.of("SR1", "SR3"), ids(get("/management/indicators/b3-population/b3-circle"), false));

@@ -81,6 +81,97 @@ class OutputConsistencyTest {
         assertGroup(group.resource(), group.date(), expected);
     }
 
+    @ParameterizedTest(name = "Exact A/B allocation {0}")
+    @MethodSource("exactMunicipalities")
+    void exactMunicipalityAllocationMatchesAcrossIndicatorReadPaths(Comparison group) throws Exception {
+        try (var c = harness.database.connection(); var s = c.createStatement()) {
+            s.executeUpdate("DELETE FROM b3_spatial_access_grant_feature WHERE grant_id='" + B + "' AND feature_id='SR4'");
+        }
+        harness.em.clear();
+        harness.principal(group.principal());
+        assertGroup("indicator", group.date(), group.principal().equals("kommune_a")
+                ? Set.of("SR1", "SR2") : Set.of("SR3"));
+    }
+
+    static Stream<Comparison> exactMunicipalities() {
+        return Stream.of("kommune_a", "kommune_b").flatMap(principal -> Stream.of("", "/2024/6/30")
+                .map(date -> new Comparison("indicator", principal, date)));
+    }
+
+    @ParameterizedTest(name = "Spatial singles {0}")
+    @MethodSource("spatialPrincipals")
+    void spatialSingleObjectsAndRecordsUniteToTheList(String principal) throws Exception {
+        harness.principal(principal.equals("both") ? new String[]{"kommune_a", "kommune_b"} : new String[]{principal});
+        Set<String> expected = switch (principal) {
+            case "kommune_a" -> Set.of("SR1", "SR2");
+            case "kommune_b" -> Set.of("SR3", "SR4");
+            default -> Set.of("SR1", "SR2", "SR3", "SR4");
+        };
+        String prefix = "/management/spatial-units/b3-circle/singleFeature/";
+        Set<String> singles = new TreeSet<>();
+        Set<String> records = new TreeSet<>();
+        JsonNode missing = json(get(prefix + "missing"));
+        JsonNode missingRecord = json(get(prefix + "missing/singleFeatureRecord/999999"));
+        try (var c = harness.database.connection(); var s = c.createStatement();
+             var rows = s.executeQuery("SELECT fid,\"ID\" FROM b3_circle_features ORDER BY fid")) {
+            while (rows.next()) {
+                String id = rows.getString("ID");
+                var single = get(prefix + id);
+                var record = get(prefix + id + "/singleFeatureRecord/" + rows.getLong("fid"));
+                Set<String> singleIds = jsonIds(single);
+                Set<String> recordIds = jsonIds(record);
+                assertEquals(expected.contains(id) ? Set.of(id) : Set.of(), singleIds);
+                assertEquals(expected.contains(id) ? Set.of(id) : Set.of(), recordIds);
+                singles.addAll(singleIds); records.addAll(recordIds);
+                if (!expected.contains(id)) {
+                    assertEquals(missing, json(single));
+                    assertEquals(missingRecord, json(record));
+                }
+            }
+        }
+        Set<String> list = jsonIds(get("/management/spatial-units/b3-circle/allFeatures"));
+        assertEquals(expected, list);
+        assertEquals(list, singles, "Union of all allowed single objects");
+        assertEquals(list, records, "Union includes both physical versions of SR4 once as a business ID");
+        // There is no dated single API. Compare each list with records valid on that same date.
+        Set<String> datedRecords = new TreeSet<>();
+        try (var c = harness.database.connection(); var s = c.createStatement(); var rows = s.executeQuery(
+                "SELECT fid,\"ID\" FROM b3_circle_features WHERE \"validStartDate\" <= DATE '2024-06-30' "
+                        + "AND (\"validEndDate\" IS NULL OR \"validEndDate\" >= DATE '2024-06-30')")) {
+            while (rows.next()) datedRecords.addAll(jsonIds(get(prefix + rows.getString("ID")
+                    + "/singleFeatureRecord/" + rows.getLong("fid"))));
+        }
+        Set<String> dated = jsonIds(get("/management/spatial-units/b3-circle/2024/6/30"));
+        assertEquals(expected, dated);
+        assertEquals(dated, datedRecords, "Records selected by explicit validity match the dated list");
+    }
+
+    static Stream<String> spatialPrincipals() { return Stream.of("kommune_a", "kommune_b", "both"); }
+
+    @Test void publicIndicatorIsCompleteForAnAnonymousRequestAndAMunicipalityDespiteGrants() throws Exception {
+        // Metadata alone must not open the private join.
+        try (var c = harness.database.connection(); var s = c.createStatement()) {
+            s.executeUpdate("UPDATE metadataindicators SET ispublic=true WHERE datasetid='b3-population'");
+        }
+        harness.em.clear();
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        harness.provider = null;
+        assertEquals(404, get("/management/public/indicators/b3-population/b3-circle").getResponse().getStatus());
+        try (var c = harness.database.connection(); var s = c.createStatement()) {
+            s.executeUpdate("UPDATE indicatorspatialunits SET ispublic=true WHERE entryid='b3-join-population'");
+        }
+        harness.em.clear();
+        assertNull(org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication());
+        Set<String> all = Set.of("SR1", "SR2", "SR3", "SR4");
+        for (String date : List.of("", "/2024/6/30")) {
+            assertEquals(all, jsonIds(get("/management/public/indicators/b3-population/b3-circle" + date)));
+        }
+        harness.principal("kommune_a");
+        for (String date : List.of("", "/2024/6/30")) {
+            assertEquals(all, jsonIds(get("/management/indicators/b3-population/b3-circle" + date)));
+        }
+    }
+
     static Stream<Comparison> emptyGroups() {
         return RESOURCES.stream().flatMap(resource -> Stream.of("", "/2024/6/30")
                 .map(date -> new Comparison(resource, "kommune_a", date)));
