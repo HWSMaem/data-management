@@ -2,6 +2,7 @@ package de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.OrganizationalUnitManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentService;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentBlocklist;
 import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetadataRepository;
@@ -142,6 +143,7 @@ public class SpatialAccessGrantManager {
             }
         }
         applySelection(grant, input, target, provider);
+        BoundaryAssignmentBlocklist.trackRequestPersistence(grant);
         grant.setOrganizationalUnitId(input.getOrganizationalUnitId());
         grant.setName(input.getName());
         grant.setUpdatedAt(OffsetDateTime.now());

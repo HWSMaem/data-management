@@ -69,6 +69,7 @@ class BoundaryAssignmentConcurrencyTest {
     private final AtomicBoolean failAfterFlush = new AtomicBoolean();
     private final AtomicReference<Gate> gate = new AtomicReference<>();
     private final AtomicReference<Gate> commitGate = new AtomicReference<>();
+    private final AtomicReference<UUID> attemptedInsert = new AtomicReference<>();
     private BoundaryAssignmentTransactions boundaryTransactions;
     private BoundaryAssignmentUpdater updater;
     private ExecutorService workers;
@@ -147,6 +148,7 @@ class BoundaryAssignmentConcurrencyTest {
         failAfterFlush.set(false);
         gate.set(null);
         commitGate.set(null);
+        attemptedInsert.set(null);
         sql("DROP FUNCTION IF EXISTS b3_g4_fail_save() CASCADE");
         sql("""
                 TRUNCATE organizationalunits, gt_pk_metadata, regionalreferencevaluetype CASCADE;
@@ -286,6 +288,67 @@ class BoundaryAssignmentConcurrencyTest {
         updater.updateFor(BoundaryFixture.TARGET);
         assigned(manager.get(grant.getId(), actor), Set.of(), "FEHLER");
         assertFalse(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+    }
+
+    @ParameterizedTest @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void requestErrorStatusStorageFailureBlocksUntilLaterCommittedPersistence(boolean update, boolean deferred) throws Exception {
+        var existing = update ? manager.create(input("G1").georesourceIds(Set.of(SyntheticCircle.LINKED_GEORESOURCE)), actor) : null;
+        sql("UPDATE b3_boundary_municipalities SET geometry=NULL WHERE \"ID\"='G2'");
+        sql("CREATE FUNCTION b3_g4_fail_save() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic request storage failure'; END $$");
+        sql(deferred ? "CREATE CONSTRAINT TRIGGER b3_g4_fail_save AFTER INSERT OR UPDATE ON b3_spatial_access_grant DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION b3_g4_fail_save()"
+                : "CREATE TRIGGER b3_g4_fail_save BEFORE INSERT OR UPDATE ON b3_spatial_access_grant FOR EACH ROW EXECUTE FUNCTION b3_g4_fail_save()");
+        var request = update ? put(ROOT + "/" + existing.getId()) : post(ROOT);
+        // Standalone MockMvc has no servlet container error page. An unresolved storage
+        // exception is the actual failed request; preserve it instead of creating a 2xx response.
+        assertThrows(jakarta.servlet.ServletException.class, () -> mvc.perform(request.contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(input("G2")))).andReturn());
+        UUID id = update ? existing.getId() : attemptedInsert.get();
+        assertNotNull(id, "Observe the real generated grant ID on the INSERT binding");
+        assertTrue(BoundaryAssignmentBlocklist.isBlocked(id.toString()));
+        if (update) {
+            assigned(manager.get(id, actor), G1, "AKTUELL");
+            assertEmptyContributions(id);
+            mvc.perform(get(ROOT + "/" + id)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.featureIds.length()").value(0))
+                    .andExpect(jsonPath("$.assignmentStatus").value("FEHLER"));
+            updater.retryPending();
+            assertTrue(BoundaryAssignmentBlocklist.isBlocked(id.toString()), "Failed retries retain the request block");
+        } else assertEquals(0, count("SELECT count(*) FROM b3_spatial_access_grant"));
+        sql("DROP FUNCTION b3_g4_fail_save() CASCADE");
+        if (update) {
+            Gate commit = new Gate("g4-request-recovery"); commitGate.set(commit);
+            Future<?> recovery = submit("g4-request-recovery", () -> manager.update(id, input("G1"), actor));
+            try {
+                assertTrue(commit.entered.await(10, TimeUnit.SECONDS));
+                assertTrue(BoundaryAssignmentBlocklist.isBlocked(id.toString()), "Successful flush does not release the request block");
+            } finally { commit.release.countDown(); }
+            recovery.get(10, TimeUnit.SECONDS);
+            assigned(manager.get(id, actor), G1, "AKTUELL");
+        } else updater.retryPending(); // The rolled-back POST left no stored grant to recompute.
+        assertFalse(BoundaryAssignmentBlocklist.isBlocked(id.toString()));
+    }
+
+    @Test void listReplacementClearsRequestBlockOnlyAfterCommitAndOuterRollbackRetainsIt() throws Exception {
+        var grant = manager.create(input("G1"), actor);
+        sql("UPDATE b3_boundary_municipalities SET geometry=NULL WHERE \"ID\"='G2'");
+        tx.executeWithoutResult(status -> {
+            assigned(manager.update(grant.getId(), input("G2"), actor), Set.of(), "FEHLER");
+            status.setRollbackOnly();
+        });
+        assertTrue(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+        var list = new SpatialAccessGrantInput(BoundaryFixture.TARGET, "kommune_a", "List").featureIds(Set.of("MOVED"));
+        tx.executeWithoutResult(status -> {
+            manager.update(grant.getId(), list, actor);
+            assertTrue(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+            status.setRollbackOnly();
+        });
+        assertTrue(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+        tx.executeWithoutResult(status -> {
+            manager.update(grant.getId(), list, actor);
+            assertTrue(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+        });
+        assertFalse(BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()));
+        assertEquals(Set.of("MOVED"), manager.get(grant.getId(), actor).getFeatureIds());
     }
 
     @Test void failedDiscoveryKeepsGrantPresentAndRecoversOnRetry() throws Exception {
@@ -564,6 +627,8 @@ class BoundaryAssignmentConcurrencyTest {
                 PreparedStatement statement = (PreparedStatement) value;
                 return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{PreparedStatement.class}, (p, m, a) -> {
                     try {
+                        if (sql.toLowerCase(Locale.ROOT).startsWith("insert into b3_spatial_access_grant ")
+                                && m.getName().equals("setObject") && a.length > 1 && a[1] instanceof UUID id) attemptedInsert.set(id);
                         if (m.getName().startsWith("execute")) {
                             if (sql.contains("WITH reference_latest") && failCalculation.compareAndSet(true, false)) throw new IllegalStateException("Synthetic calculation failure");
                             if (sql.toLowerCase(Locale.ROOT).contains("reference_spatial_unit_id is not null") && failDiscovery.compareAndSet(true, false)) throw new SQLException("Synthetic discovery failure");
