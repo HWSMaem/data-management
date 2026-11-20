@@ -341,6 +341,99 @@ class SpatialAccessGrantPreviewTest {
         assertEquals(source, manager.getAllSpatialUnitFeatures("b3-circle", "original", provider));
     }
 
+    @ParameterizedTest @CsvSource({"0,original", "0,medium", "3857,original", "3857,medium"})
+    void requestedProjectionRejectsUnknownOrContradictoryPhysicalCrs(int physicalSrid, String simplification) throws Exception {
+        // Deliberately corrupt only the disposable fixture, keeping metadata at 4326.
+        sql("DROP VIEW \"b3_population_VIEW\", \"b3_rights_VIEW\", \"b3_public_VIEW\";"
+                + "ALTER TABLE b3_circle_features ALTER COLUMN geometry TYPE geometry(Polygon," + physicalSrid
+                + ") USING " + (physicalSrid == 0 ? "ST_SetSRID(geometry,0)" : "ST_Transform(geometry,3857)"));
+        try (var connection = fixture.connection(); var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT DISTINCT ST_SRID(geometry) FROM b3_circle_features")) {
+            assertTrue(rows.next());
+            assertEquals(physicalSrid, rows.getInt(1));
+            assertFalse(rows.next());
+        }
+        var manager = spatialManager();
+        var provider = auth(List.of("kommune_a"), List.of());
+        String original = manager.getAllSpatialUnitFeatures("b3-circle", simplification, provider);
+        assertEquals(original, manager.getAllSpatialUnitFeatures("b3-circle", simplification, provider, null));
+        assertEquals(Set.of("SR1", "SR4"), featureIds(json.readTree(original)));
+        var controller = new SpatialUnitsController(tools.jackson.databind.json.JsonMapper.builder().build(),
+                mock(jakarta.servlet.http.HttpServletRequest.class));
+        ReflectionTestUtils.setField(controller, "spatialUnitsManager", manager);
+        ReflectionTestUtils.setField(controller, "authInfoProviderFactory", providers);
+        when(providers.createAuthInfoProvider()).thenReturn(provider);
+        var endpoint = MockMvcBuilders.standaloneSetup(controller).build();
+        endpoint.perform(get("/management/spatial-units/b3-circle/allFeatures")
+                        .param("simplifyGeometries", simplification).param("targetSrid", "4326"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("The requested map projection is unavailable for this spatial unit."))
+                .andExpect(jsonPath("$.type").value("ApiException"))
+                .andExpect(jsonPath("$.label").value(ApiException.class.getName()));
+        assertEquals(original, manager.getAllSpatialUnitFeatures("b3-circle", simplification, provider));
+    }
+
+    @ParameterizedTest @ValueSource(ints = {4326, 25832, 4258, 3857})
+    void requestedProjectionPreservesAuthorizedEmptyCollectionWithKnownPhysicalCrs(int sourceSrid) throws Exception {
+        if (sourceSrid != 4326) {
+            sql("DROP VIEW \"b3_population_VIEW\", \"b3_rights_VIEW\", \"b3_public_VIEW\";"
+                    + "ALTER TABLE b3_circle_features ALTER COLUMN geometry TYPE geometry(Polygon," + sourceSrid
+                    + ") USING ST_Transform(geometry," + sourceSrid + ");"
+                    + "UPDATE metadataspatialunits SET sridepsg=" + sourceSrid + " WHERE datasetid='b3-circle'");
+        }
+        manager.update(aGrant, new SpatialAccessGrantInput("b3-circle", "kommune_a", "empty").featureIds(Set.of()),
+                providers.createAuthInfoProvider());
+        var provider = auth(List.of("kommune_a"), List.of());
+        var spatial = spatialManager();
+        for (String simplification : List.of("original", "medium")) {
+            String original = spatial.getAllSpatialUnitFeatures("b3-circle", simplification, provider);
+            var projected = json.readTree(spatial.getAllSpatialUnitFeatures("b3-circle", simplification, provider, 4326));
+            assertTrue(projected.path("features").isEmpty());
+            assertEquals("urn:ogc:def:crs:EPSG::4326", projected.path("crs").path("properties").path("name").asText());
+            assertEquals(original, spatial.getAllSpatialUnitFeatures("b3-circle", simplification, provider, null));
+        }
+    }
+
+    @ParameterizedTest @ValueSource(ints = {0, 3857})
+    void projectionChecksOnlyAuthorizedPhysicalRecordsIncludingHistoricVersions(int invalidSrid) throws Exception {
+        var spatial = spatialManager();
+        var provider = auth(List.of("kommune_a"), List.of());
+        var expected = json.readTree(spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider, 4326));
+        // An unconstrained geometry column may contain mixed physical SRIDs. The unrelated
+        // private record must neither enter the projection nor poison the caller's subset.
+        sql("DROP VIEW \"b3_population_VIEW\", \"b3_rights_VIEW\", \"b3_public_VIEW\";"
+                + "ALTER TABLE b3_circle_features ALTER COLUMN geometry TYPE geometry(Polygon) USING geometry;"
+                + "UPDATE b3_circle_features SET geometry=ST_SetSRID(geometry," + invalidSrid + ") WHERE \"ID\"='SR3'");
+        var projected = json.readTree(spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider, 4326));
+        assertEquals(expected, projected);
+        assertEquals(3, projected.path("features").size());
+        assertEquals(Set.of("SR1", "SR4"), featureIds(projected));
+        // Validate every authorized time record, including the old SR4 version.
+        sql("UPDATE b3_circle_features SET geometry=ST_SetSRID(geometry," + invalidSrid
+                + ") WHERE \"ID\"='SR4' AND \"validStartDate\"='2020-01-01'");
+        var failure = assertThrows(ApiException.class,
+                () -> spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider, 4326));
+        assertEquals(400, failure.getCode());
+        assertEquals("The requested map projection is unavailable for this spatial unit.", failure.getMessage());
+        assertEquals(3, json.readTree(spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider))
+                .path("features").size());
+    }
+
+    @Test void emptyProjectionCannotInferUnknownPhysicalCrsFromMetadata() throws Exception {
+        sql("DROP VIEW \"b3_population_VIEW\", \"b3_rights_VIEW\", \"b3_public_VIEW\";"
+                + "ALTER TABLE b3_circle_features ALTER COLUMN geometry TYPE geometry(Polygon) USING geometry");
+        manager.update(aGrant, new SpatialAccessGrantInput("b3-circle", "kommune_a", "empty").featureIds(Set.of()),
+                providers.createAuthInfoProvider());
+        var spatial = spatialManager();
+        var provider = auth(List.of("kommune_a"), List.of());
+        assertTrue(json.readTree(spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider))
+                .path("features").isEmpty());
+        var failure = assertThrows(ApiException.class,
+                () -> spatial.getAllSpatialUnitFeatures("b3-circle", "original", provider, 4326));
+        assertEquals(400, failure.getCode());
+        assertEquals("The requested map projection is unavailable for this spatial unit.", failure.getMessage());
+    }
+
     private SpatialUnitsManager spatialManager() {
         var result = new SpatialUnitsManager();
         ReflectionTestUtils.setField(result, "spatialUnitsMetadataRepo", units);

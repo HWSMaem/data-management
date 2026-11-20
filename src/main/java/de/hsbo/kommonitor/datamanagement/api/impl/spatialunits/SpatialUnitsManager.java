@@ -653,8 +653,9 @@ public class SpatialUnitsManager {
 
             String dbTableName = metadataEntity.getDbTableName();
 
-            String geoJson = SpatialFeatureDatabaseHandler.getAllFeatures(dbTableName, simplifyGeometries, SpatialAccessFilter.spatialUnit(metadataEntity, provider, spatialAccessGrants));
-            return SpatialFeatureDatabaseHandler.projectAuthorizedFeatures(geoJson, metadataEntity.getSridEpsg(), targetSrid);
+            return SpatialFeatureDatabaseHandler.getAllFeatures(dbTableName, simplifyGeometries,
+                    SpatialAccessFilter.spatialUnit(metadataEntity, provider, spatialAccessGrants),
+                    metadataEntity.getSridEpsg(), targetSrid);
 
         } else {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Get request has no effect.", spatialUnitId);

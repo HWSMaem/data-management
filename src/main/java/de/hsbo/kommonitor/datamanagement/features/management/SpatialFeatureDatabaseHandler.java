@@ -631,7 +631,65 @@ public class SpatialFeatureDatabaseHandler {
         return geoJson;
     }
 
-    /** Projects only the already authorized output. Never queries a feature table. */
+    /** Bind the physical CRS before simplification and GeoJSON discard that information. */
+    public static String getAllFeatures(String dbTableName, String simplifyGeometries, FeatureFilter access,
+                                        int metadataSrid, Integer targetSrid) throws Exception {
+        if (targetSrid == null) return getAllFeatures(dbTableName, simplifyGeometries, access);
+        if (targetSrid != 4326 || metadataSrid <= 0) throw projectionError();
+        DataStore dataStore = null;
+        try {
+            dataStore = DatabaseHelperUtil.getPostGisDataStore();
+            SimpleFeatureSource source = dataStore.getFeatureSource(dbTableName);
+            SimpleFeatureType schema = source.getSchema();
+            var descriptor = schema.getGeometryDescriptor();
+            if (descriptor == null) throw projectionError();
+            int schemaSrid;
+            try (Connection connection = DatabaseHelperUtil.getJdbcConnection();
+                 var check = connection.prepareStatement("""
+                         SELECT srid FROM public.geometry_columns
+                         WHERE f_table_schema = 'public' AND f_table_name = ? AND f_geometry_column = ?
+                         """)) {
+                check.setString(1, dbTableName);
+                check.setString(2, descriptor.getLocalName());
+                try (var rows = check.executeQuery()) {
+                    if (!rows.next()) throw projectionError();
+                    schemaSrid = rows.getInt(1);
+                    if (rows.next() || schemaSrid < 0 || (schemaSrid > 0 && schemaSrid != metadataSrid)) {
+                        throw projectionError();
+                    }
+                }
+            }
+            // Materialize exactly the authorized read once. Neither CRS checks nor serialization
+            // may reopen an unrestricted query or validate different rows from those projected.
+            var authorized = new ListFeatureCollection(schema);
+            boolean physicalCrsKnown = false;
+            try (var features = source.getFeatures(access.predicate()).features()) {
+                while (features.hasNext()) {
+                    SimpleFeature feature = features.next();
+                    var value = feature.getDefaultGeometry();
+                    if (value != null) {
+                        if (!(value instanceof Geometry geometry) || geometry.getSRID() <= 0
+                                || geometry.getSRID() != metadataSrid) throw projectionError();
+                        physicalCrsKnown = true;
+                    }
+                    authorized.add(feature);
+                }
+            }
+            // An empty or all-null authorized result needs a physical schema binding, never
+            // a CRS inferred from GeoJSON defaults, coordinate plausibility or metadata alone.
+            if (!physicalCrsKnown && schemaSrid <= 0) throw projectionError();
+            FeatureCollection features = prepareReadFeatures(authorized, simplifyGeometries, access);
+            StringWriter writer = new StringWriter();
+            instantiateFeatureJSON().writeFeatureCollection(features, writer);
+            return projectAuthorizedFeatures(writer.toString(), metadataSrid, targetSrid);
+        } catch (Exception failure) {
+            throw projectionError();
+        } finally {
+            if (dataStore != null) dataStore.dispose();
+        }
+    }
+
+    /** Projects already authorized output using the physical CRS verified at its read boundary. */
     public static String projectAuthorizedFeatures(String geoJson, int sourceSrid, Integer targetSrid)
             throws de.hsbo.kommonitor.datamanagement.api.impl.exception.ApiException {
         if (targetSrid == null) return geoJson;
