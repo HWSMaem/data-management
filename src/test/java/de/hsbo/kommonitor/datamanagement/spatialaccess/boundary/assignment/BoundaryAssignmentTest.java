@@ -92,7 +92,7 @@ class BoundaryAssignmentTest {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactions);
-        context.registerBean(EntityManager.class, () -> em);
+        context.registerBean(EntityManagerFactory.class, () -> emf);
         context.registerBean(SpatialAccessGrantRepository.class, () -> repositories.getRepository(SpatialAccessGrantRepository.class));
         context.registerBean(SpatialUnitsMetadataRepository.class, () -> repositories.getRepository(SpatialUnitsMetadataRepository.class));
         context.registerBean(GeoresourcesMetadataRepository.class, () -> repositories.getRepository(GeoresourcesMetadataRepository.class));

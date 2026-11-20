@@ -3,6 +3,7 @@ package de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.Session;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -13,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class SpatialAccessLocks {
     public static final long G7_ADVISORY_LOCK_KEY = 0x42335F4737L;
-    private final EntityManager entityManager;
-    public SpatialAccessLocks(EntityManager entityManager) { this.entityManager = entityManager; }
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public void acquireGlobal() {
         entityManager.unwrap(Session.class).doReturningWork(connection -> {

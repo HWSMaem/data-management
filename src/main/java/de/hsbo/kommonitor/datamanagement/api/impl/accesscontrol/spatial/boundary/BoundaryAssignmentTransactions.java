@@ -3,6 +3,7 @@ package de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundar
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessLocks;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,13 +17,13 @@ import java.time.OffsetDateTime;
 @Service
 @Transactional(propagation = Propagation.REQUIRES_NEW)
 public class BoundaryAssignmentTransactions {
-    private final EntityManager entityManager;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final SpatialAccessLocks locks;
     private final BoundaryAssignmentService assignments;
 
-    public BoundaryAssignmentTransactions(EntityManager entityManager, SpatialAccessLocks locks,
+    public BoundaryAssignmentTransactions(SpatialAccessLocks locks,
                                          BoundaryAssignmentService assignments) {
-        this.entityManager = entityManager;
         this.locks = locks;
         this.assignments = assignments;
     }

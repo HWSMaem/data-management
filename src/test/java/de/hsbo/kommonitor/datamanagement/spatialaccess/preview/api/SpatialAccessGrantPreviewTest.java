@@ -104,8 +104,11 @@ class SpatialAccessGrantPreviewTest {
             return group;
         });
         ReflectionTestUtils.setField(organizations, "keycloakAdminService", keycloak);
-        var locks = new SpatialAccessLocks(em);
-        manager = transactional(new SpatialAccessGrantManager(grants, units, geos, organizations, locks, em, boundaries));
+        var locks = new SpatialAccessLocks();
+        ReflectionTestUtils.setField(locks, "entityManager", em);
+        var grantManager = new SpatialAccessGrantManager(grants, units, geos, organizations, locks, boundaries);
+        ReflectionTestUtils.setField(grantManager, "entityManager", em);
+        manager = transactional(grantManager);
         providers = mock(AuthInfoProviderFactory.class);
         mvc = MockMvcBuilders.standaloneSetup(new SpatialAccessGrantPreviewController(manager, providers, resolver),
                         new SpatialAccessGrantsController(manager, providers))
@@ -236,7 +239,8 @@ class SpatialAccessGrantPreviewTest {
     @Test void failedSnapshotLookupCannotBecomeAnUnrestrictedPreview() {
         var failedRepository = mock(SpatialAccessGrantRepository.class);
         when(failedRepository.findAll()).thenThrow(new IllegalStateException("synthetic lookup failure"));
-        var preview = new SpatialAccessGrantManager(failedRepository, units, null, organizations, null, em, boundaries);
+        var preview = new SpatialAccessGrantManager(failedRepository, units, null, organizations, null, boundaries);
+        ReflectionTestUtils.setField(preview, "entityManager", em);
         var failure = assertThrows(IllegalStateException.class, () -> tx.execute(s ->
                 preview.effective("b3-circle", "kommune_a", providers.createAuthInfoProvider(), resolver)));
         assertEquals("synthetic lookup failure", failure.getMessage());

@@ -122,7 +122,7 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactions);
-        context.registerBean(EntityManager.class, () -> em);
+        context.registerBean(jakarta.persistence.EntityManagerFactory.class, () -> emf);
         for (Class<?> type : List.of(SpatialAccessGrantRepository.class, SpatialUnitsMetadataRepository.class,
                 de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository.class)) {
             register(type, dependency(type));

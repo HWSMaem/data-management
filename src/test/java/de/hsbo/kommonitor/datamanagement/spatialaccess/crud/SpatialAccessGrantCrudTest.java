@@ -99,7 +99,7 @@ class SpatialAccessGrantCrudTest {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactionManager);
-        context.registerBean(EntityManager.class, () -> em);
+        context.registerBean(EntityManagerFactory.class, () -> emf);
         context.registerBean(SpatialAccessGrantRepository.class, () -> repositories.getRepository(SpatialAccessGrantRepository.class));
         context.registerBean(SpatialUnitsMetadataRepository.class, () -> spatialUnits);
         context.registerBean(GeoresourcesMetadataRepository.class, () -> repositories.getRepository(GeoresourcesMetadataRepository.class));

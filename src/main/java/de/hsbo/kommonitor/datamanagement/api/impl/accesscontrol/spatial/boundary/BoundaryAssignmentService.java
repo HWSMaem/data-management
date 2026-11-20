@@ -6,6 +6,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialA
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetadataRepository;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,13 +29,13 @@ public class BoundaryAssignmentService {
     private static final String ERROR = "FEHLER";
     private static final String MISSING = "REFERENZ_FEHLT";
     private static final String INVALID_SRID = "INVALID_SRID";
-    private final EntityManager entityManager;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final SpatialAccessLocks locks;
     private final SpatialUnitsMetadataRepository spatialUnits;
 
-    public BoundaryAssignmentService(EntityManager entityManager, SpatialAccessLocks locks,
+    public BoundaryAssignmentService(SpatialAccessLocks locks,
                                      SpatialUnitsMetadataRepository spatialUnits) {
-        this.entityManager = entityManager;
         this.locks = locks;
         this.spatialUnits = spatialUnits;
     }

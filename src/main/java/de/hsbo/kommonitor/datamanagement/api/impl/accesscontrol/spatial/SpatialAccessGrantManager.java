@@ -9,6 +9,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetad
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.model.*;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.hibernate.Session;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -25,19 +26,19 @@ public class SpatialAccessGrantManager {
     private final GeoresourcesMetadataRepository georesources;
     private final OrganizationalUnitManager organizations;
     private final SpatialAccessLocks locks;
-    private final EntityManager entityManager;
+    @PersistenceContext
+    private EntityManager entityManager;
     private final ObjectProvider<BoundaryAssignmentService> boundaryAssignments;
 
     public SpatialAccessGrantManager(SpatialAccessGrantRepository grants, SpatialUnitsMetadataRepository spatialUnits,
                                     GeoresourcesMetadataRepository georesources, OrganizationalUnitManager organizations,
-                                    SpatialAccessLocks locks, EntityManager entityManager,
+                                    SpatialAccessLocks locks,
                                     ObjectProvider<BoundaryAssignmentService> boundaryAssignments) {
         this.grants = grants;
         this.spatialUnits = spatialUnits;
         this.georesources = georesources;
         this.organizations = organizations;
         this.locks = locks;
-        this.entityManager = entityManager;
         this.boundaryAssignments = boundaryAssignments;
     }
 

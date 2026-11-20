@@ -48,7 +48,7 @@ public final class IntegratedRightsHarness implements RightsHarness {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> new JpaTransactionManager(emf));
-        context.registerBean(EntityManager.class, () -> em);
+        context.registerBean(jakarta.persistence.EntityManagerFactory.class, () -> emf);
         context.registerBean(SpatialAccessGrantRepository.class, () -> repositories.getRepository(SpatialAccessGrantRepository.class));
         context.registerBean(SpatialUnitsMetadataRepository.class, () -> repositories.getRepository(SpatialUnitsMetadataRepository.class));
         context.registerBean(GeoresourcesMetadataRepository.class, () -> repositories.getRepository(GeoresourcesMetadataRepository.class));

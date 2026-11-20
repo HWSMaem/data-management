@@ -115,7 +115,7 @@ class BoundaryAssignmentConcurrencyTest {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactions);
-        context.registerBean(EntityManager.class, () -> em);
+        context.registerBean(EntityManagerFactory.class, () -> emf);
         context.registerBean(SpatialAccessGrantRepository.class, () -> repositories.getRepository(SpatialAccessGrantRepository.class));
         context.registerBean(SpatialUnitsMetadataRepository.class, () -> repositories.getRepository(SpatialUnitsMetadataRepository.class));
         context.registerBean(GeoresourcesMetadataRepository.class, () -> repositories.getRepository(GeoresourcesMetadataRepository.class));
@@ -403,7 +403,8 @@ class BoundaryAssignmentConcurrencyTest {
         try {
             restarted.register(Transactions.class);
             restarted.registerBean("transactionManager", JpaTransactionManager.class, () -> context.getBean(JpaTransactionManager.class));
-            restarted.registerBean(EntityManager.class, () -> em);
+            // The original fixture owns the shared factory beyond this restart context.
+            restarted.registerBean(EntityManagerFactory.class, () -> factory.getObject(), definition -> definition.setDestroyMethodName(""));
             restarted.registerBean(SpatialUnitsMetadataRepository.class, () -> context.getBean(SpatialUnitsMetadataRepository.class));
             restarted.register(SpatialAccessLocks.class, BoundaryAssignmentService.class,
                     BoundaryAssignmentTransactions.class, BoundaryAssignmentUpdater.class, BoundaryAssignmentStartupSync.class);
