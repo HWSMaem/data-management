@@ -1,15 +1,17 @@
 package de.hsbo.kommonitor.datamanagement.model;
 
+// Generator 7.23.0 drops this import when normalizing enum-bearing oneOf models.
+import com.fasterxml.jackson.annotation.JsonValue;
 import java.net.URI;
 import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import de.hsbo.kommonitor.datamanagement.model.IndicatorPOSTInputTypeIndicatorValues;
+import de.hsbo.kommonitor.datamanagement.model.PrivateResultWriteInput;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.lang.Nullable;
-import org.openapitools.jackson.nullable.JsonNullable;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
 import jakarta.validation.Valid;
@@ -38,6 +40,8 @@ public class IndicatorPUTInputType implements Serializable {
   private Boolean isPublic;
 
   private String ownerId;
+
+  private @Nullable PrivateResultWriteInput privateResult;
 
   public IndicatorPUTInputType() {
     super();
@@ -175,6 +179,27 @@ public class IndicatorPUTInputType implements Serializable {
     this.ownerId = ownerId;
   }
 
+  public IndicatorPUTInputType privateResult(@Nullable PrivateResultWriteInput privateResult) {
+    this.privateResult = privateResult;
+    return this;
+  }
+
+  /**
+   * Get privateResult
+   * @return privateResult
+   */
+  @Valid 
+  @Schema(name = "privateResult", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("privateResult")
+  public @Nullable PrivateResultWriteInput getPrivateResult() {
+    return privateResult;
+  }
+
+  @JsonProperty("privateResult")
+  public void setPrivateResult(@Nullable PrivateResultWriteInput privateResult) {
+    this.privateResult = privateResult;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -188,12 +213,13 @@ public class IndicatorPUTInputType implements Serializable {
         Objects.equals(this.applicableSpatialUnit, indicatorPUTInputType.applicableSpatialUnit) &&
         Objects.equals(this.indicatorValues, indicatorPUTInputType.indicatorValues) &&
         Objects.equals(this.isPublic, indicatorPUTInputType.isPublic) &&
-        Objects.equals(this.ownerId, indicatorPUTInputType.ownerId);
+        Objects.equals(this.ownerId, indicatorPUTInputType.ownerId) &&
+        Objects.equals(this.privateResult, indicatorPUTInputType.privateResult);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(permissions, applicableSpatialUnit, indicatorValues, isPublic, ownerId);
+    return Objects.hash(permissions, applicableSpatialUnit, indicatorValues, isPublic, ownerId, privateResult);
   }
 
   @Override
@@ -205,6 +231,7 @@ public class IndicatorPUTInputType implements Serializable {
     sb.append("    indicatorValues: ").append(toIndentedString(indicatorValues)).append("\n");
     sb.append("    isPublic: ").append(toIndentedString(isPublic)).append("\n");
     sb.append("    ownerId: ").append(toIndentedString(ownerId)).append("\n");
+    sb.append("    privateResult: ").append(toIndentedString(privateResult)).append("\n");
     sb.append("}");
     return sb.toString();
   }

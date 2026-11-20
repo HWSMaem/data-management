@@ -1,15 +1,17 @@
 package de.hsbo.kommonitor.datamanagement.model;
 
+// Generator 7.23.0 drops this import when normalizing enum-bearing oneOf models.
+import com.fasterxml.jackson.annotation.JsonValue;
 import java.net.URI;
 import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonValue;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.lang.Nullable;
-import org.openapitools.jackson.nullable.JsonNullable;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
 import jakarta.validation.Valid;
@@ -40,6 +42,47 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
   private List<PermissionLevelType> userPermissions = new ArrayList<>();
 
   private @Nullable Boolean isPublic;
+
+  private @Nullable Long privateResultGeneration;
+
+  /**
+   * Read-only guard state only; no provenance/source IDs. BLOCKED and FAILED never deliver regional values.
+   */
+  public enum PrivateResultStateEnum {
+    ACTIVE("ACTIVE"),
+    
+    BLOCKED("BLOCKED"),
+    
+    FAILED("FAILED");
+
+    private final String value;
+
+    PrivateResultStateEnum(String value) {
+      this.value = value;
+    }
+
+    @JsonValue
+    public String getValue() {
+      return value;
+    }
+
+    @Override
+    public String toString() {
+      return String.valueOf(value);
+    }
+
+    @JsonCreator
+    public static PrivateResultStateEnum fromValue(String value) {
+      for (PrivateResultStateEnum b : PrivateResultStateEnum.values()) {
+        if (b.value.equals(value)) {
+          return b;
+        }
+      }
+      throw new IllegalArgumentException("Unexpected value '" + value + "'");
+    }
+  }
+
+  private @Nullable PrivateResultStateEnum privateResultState;
 
   public IndicatorSpatialUnitJoinItem() {
     super();
@@ -195,6 +238,49 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
     this.isPublic = isPublic;
   }
 
+  public IndicatorSpatialUnitJoinItem privateResultGeneration(@Nullable Long privateResultGeneration) {
+    this.privateResultGeneration = privateResultGeneration;
+    return this;
+  }
+
+  /**
+   * Only for already visible marked joins. Current generation for expectedGeneration. Absence does not authorize legacy-join conversion.
+   * minimum: 1
+   * @return privateResultGeneration
+   */
+  @Min(value = 1L) 
+  @Schema(name = "privateResultGeneration", accessMode = Schema.AccessMode.READ_ONLY, description = "Only for already visible marked joins. Current generation for expectedGeneration. Absence does not authorize legacy-join conversion.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("privateResultGeneration")
+  public @Nullable Long getPrivateResultGeneration() {
+    return privateResultGeneration;
+  }
+
+  @JsonProperty("privateResultGeneration")
+  public void setPrivateResultGeneration(@Nullable Long privateResultGeneration) {
+    this.privateResultGeneration = privateResultGeneration;
+  }
+
+  public IndicatorSpatialUnitJoinItem privateResultState(@Nullable PrivateResultStateEnum privateResultState) {
+    this.privateResultState = privateResultState;
+    return this;
+  }
+
+  /**
+   * Read-only guard state only; no provenance/source IDs. BLOCKED and FAILED never deliver regional values.
+   * @return privateResultState
+   */
+  
+  @Schema(name = "privateResultState", accessMode = Schema.AccessMode.READ_ONLY, description = "Read-only guard state only; no provenance/source IDs. BLOCKED and FAILED never deliver regional values.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("privateResultState")
+  public @Nullable PrivateResultStateEnum getPrivateResultState() {
+    return privateResultState;
+  }
+
+  @JsonProperty("privateResultState")
+  public void setPrivateResultState(@Nullable PrivateResultStateEnum privateResultState) {
+    this.privateResultState = privateResultState;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -209,12 +295,14 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
         Objects.equals(this.spatialUnitId, indicatorSpatialUnitJoinItem.spatialUnitId) &&
         Objects.equals(this.spatialUnitName, indicatorSpatialUnitJoinItem.spatialUnitName) &&
         Objects.equals(this.userPermissions, indicatorSpatialUnitJoinItem.userPermissions) &&
-        Objects.equals(this.isPublic, indicatorSpatialUnitJoinItem.isPublic);
+        Objects.equals(this.isPublic, indicatorSpatialUnitJoinItem.isPublic) &&
+        Objects.equals(this.privateResultGeneration, indicatorSpatialUnitJoinItem.privateResultGeneration) &&
+        Objects.equals(this.privateResultState, indicatorSpatialUnitJoinItem.privateResultState);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(permissions, ownerId, spatialUnitId, spatialUnitName, userPermissions, isPublic);
+    return Objects.hash(permissions, ownerId, spatialUnitId, spatialUnitName, userPermissions, isPublic, privateResultGeneration, privateResultState);
   }
 
   @Override
@@ -227,6 +315,8 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
     sb.append("    spatialUnitName: ").append(toIndentedString(spatialUnitName)).append("\n");
     sb.append("    userPermissions: ").append(toIndentedString(userPermissions)).append("\n");
     sb.append("    isPublic: ").append(toIndentedString(isPublic)).append("\n");
+    sb.append("    privateResultGeneration: ").append(toIndentedString(privateResultGeneration)).append("\n");
+    sb.append("    privateResultState: ").append(toIndentedString(privateResultState)).append("\n");
     sb.append("}");
     return sb.toString();
   }

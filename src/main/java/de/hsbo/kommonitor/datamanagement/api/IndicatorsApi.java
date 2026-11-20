@@ -16,7 +16,9 @@ import org.springframework.lang.Nullable;
 import de.hsbo.kommonitor.datamanagement.model.OwnerInputType;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelInputType;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelType;
+import de.hsbo.kommonitor.datamanagement.model.PrivateResultError;
 import de.hsbo.kommonitor.datamanagement.model.ResourceFilterType;
+import java.util.UUID;
 import io.swagger.v3.oas.annotations.ExternalDocumentation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -41,7 +43,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-09-18T14:29:12.482982500+02:00[Europe/Berlin]", comments = "Generator version: 7.23.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", comments = "Generator version: 7.23.0")
 @Validated
 @Tag(name = "indicators", description = "the Indicators API")
 public interface IndicatorsApi {
@@ -307,6 +309,7 @@ public interface IndicatorsApi {
      * @param spatialUnitId the unique identifier of the spatial level (required)
      * @param format Controls in which format the dataset should be downloaded. Supported values are [&#39;gpkg&#39;] (optional, default to gpkg)
      * @return OK (status code 200)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "exportIndicatorBySpatialUnitIdAndId",
@@ -315,7 +318,12 @@ public interface IndicatorsApi {
         tags = { "indicators" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
         security = {
@@ -325,7 +333,7 @@ public interface IndicatorsApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsApi.PATH_EXPORT_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID,
-        produces = { "application/octed-stream" }
+        produces = { "application/octed-stream", "application/json" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportIndicatorBySpatialUnitIdAndId(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -346,6 +354,7 @@ public interface IndicatorsApi {
      * @param day day for which datasets shall be queried (required)
      * @param format Controls in which format the dataset should be downloaded. Supported values are [&#39;gpkg&#39;] (optional, default to gpkg)
      * @return OK (status code 200)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "exportIndicatorBySpatialUnitIdAndIdAndYearAndMonth",
@@ -354,7 +363,12 @@ public interface IndicatorsApi {
         tags = { "indicators" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
         security = {
@@ -364,7 +378,7 @@ public interface IndicatorsApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsApi.PATH_EXPORT_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream" }
+        produces = { "application/octed-stream", "application/json" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportIndicatorBySpatialUnitIdAndIdAndYearAndMonth(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -478,7 +492,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getIndicatorBySpatialUnitIdAndId",
@@ -487,12 +501,16 @@ public interface IndicatorsApi {
         tags = { "indicators" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class))
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -501,7 +519,7 @@ public interface IndicatorsApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsApi.PATH_GET_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID,
-        produces = { "application/octed-stream" }
+        produces = { "application/octed-stream", "application/json" }
     )
     ResponseEntity<byte[]> getIndicatorBySpatialUnitIdAndId(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -525,7 +543,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getIndicatorBySpatialUnitIdAndIdAndYearAndMonth",
@@ -534,12 +552,16 @@ public interface IndicatorsApi {
         tags = { "indicators" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class))
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -548,7 +570,7 @@ public interface IndicatorsApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsApi.PATH_GET_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream" }
+        produces = { "application/octed-stream", "application/json" }
     )
     ResponseEntity<byte[]> getIndicatorBySpatialUnitIdAndIdAndYearAndMonth(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -574,7 +596,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getIndicatorBySpatialUnitIdAndIdAndYearAndMonthWithoutGeometry",
@@ -594,7 +616,9 @@ public interface IndicatorsApi {
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -625,7 +649,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getIndicatorBySpatialUnitIdAndIdWithoutGeometry",
@@ -645,7 +669,9 @@ public interface IndicatorsApi {
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -814,7 +840,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getSingleIndicatorFeatureById",
@@ -834,7 +860,9 @@ public interface IndicatorsApi {
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -867,7 +895,7 @@ public interface IndicatorsApi {
      *         or Invalid status value (status code 400)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      */
     @Operation(
         operationId = "getSingleIndicatorFeatureRecordById",
@@ -887,7 +915,9 @@ public interface IndicatorsApi {
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found")
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -914,12 +944,18 @@ public interface IndicatorsApi {
      *
      * @param indicatorId unique identifier of the selected indicator dataset (required)
      * @param indicatorData indicator data (required)
+     * @param xKommonitorProducerAuthorization Short-lived Bearer for trusted PA/PE persister only, independently validated with existing JwtDecoder (signature, fixed issuer, exp, nbf, DM audience, allowed client and bound service-account subject, private-result-producer role). Required with privateResult/marked writes; never forwarded from external callers, to scripts, reads or job output. Normal Authorization and actual source/target rights remain mandatory. Missing required setup is 503 without write. (optional)
      * @return OK - Updated (status code 200)
      *         or Created (status code 201)
-     *         or API key is missing or invalid (status code 401)
-     *         or Forbidden (status code 403)
-     *         or Not Found (status code 404)
+     *         or Authentication required or invalid. No source identifiers, payloads, token headers or database details. (status code 401)
+     *         or Private-result write forbidden. No source identifiers, payloads, token headers or database details. (status code 403)
+     *         or Resource not available. No source identifiers, payloads, token headers or database details. (status code 404)
      *         or Invalid input (status code 405)
+     *         or Invalid private-result wire contract or digest. No source identifiers, payloads, token headers or database details. (status code 400)
+     *         or Private-result target or generation conflict. No source identifiers, payloads, token headers or database details. (status code 409)
+     *         or Private-result wire limits exceeded. No source identifiers, payloads, token headers or database details. (status code 413)
+     *         or Private-result write failed; target remains closed. No source identifiers, payloads, token headers or database details. (status code 500)
+     *         or Private-result validation unavailable; no activation. No source identifiers, payloads, token headers or database details. (status code 503)
      */
     @Operation(
         operationId = "updateIndicatorAsBody",
@@ -929,10 +965,31 @@ public interface IndicatorsApi {
         responses = {
             @ApiResponse(responseCode = "200", description = "OK - Updated"),
             @ApiResponse(responseCode = "201", description = "Created"),
-            @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
-            @ApiResponse(responseCode = "403", description = "Forbidden"),
-            @ApiResponse(responseCode = "404", description = "Not Found"),
-            @ApiResponse(responseCode = "405", description = "Invalid input")
+            @ApiResponse(responseCode = "401", description = "Authentication required or invalid. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Private-result write forbidden. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "405", description = "Invalid input"),
+            @ApiResponse(responseCode = "400", description = "Invalid private-result wire contract or digest. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Private-result target or generation conflict. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "413", description = "Private-result wire limits exceeded. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Private-result write failed; target remains closed. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            }),
+            @ApiResponse(responseCode = "503", description = "Private-result validation unavailable; no activation. No source identifiers, payloads, token headers or database details.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
+            })
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -941,11 +998,13 @@ public interface IndicatorsApi {
     @RequestMapping(
         method = RequestMethod.PUT,
         value = IndicatorsApi.PATH_UPDATE_INDICATOR_AS_BODY,
+        produces = { "application/json" },
         consumes = { "application/json" }
     )
     ResponseEntity<Void> updateIndicatorAsBody(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
-        @Parameter(name = "indicatorData", description = "indicator data", required = true) @Valid @RequestBody IndicatorPUTInputType indicatorData
+        @Parameter(name = "indicatorData", description = "indicator data", required = true) @Valid @RequestBody IndicatorPUTInputType indicatorData,
+        @Pattern(regexp = "^Bearer [^\\s]+$") @Size(min = 8, max = 16384) @Parameter(name = "X-Kommonitor-Producer-Authorization", description = "Short-lived Bearer for trusted PA/PE persister only, independently validated with existing JwtDecoder (signature, fixed issuer, exp, nbf, DM audience, allowed client and bound service-account subject, private-result-producer role). Required with privateResult/marked writes; never forwarded from external callers, to scripts, reads or job output. Normal Authorization and actual source/target rights remain mandatory. Missing required setup is 503 without write.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Kommonitor-Producer-Authorization", required = false) @Nullable String xKommonitorProducerAuthorization
     );
 
 

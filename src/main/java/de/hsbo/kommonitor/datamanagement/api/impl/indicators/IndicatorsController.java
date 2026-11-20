@@ -529,6 +529,16 @@ public class IndicatorsController extends BasePathController implements Indicato
     @PreAuthorize("isAuthorizedForEntity(#indicatorId, 'indicator', 'editor')")
     public ResponseEntity updateIndicatorAsBody(
             @P("indicatorId") String indicatorId,
+            IndicatorPUTInputType indicatorData,
+            String xKommonitorProducerAuthorization) {
+        // Transport signature only. R7-DM must validate provenance and producer
+        // before this generator candidate may be activated.
+        return updateIndicatorAsBody(indicatorId, indicatorData);
+    }
+
+    @PreAuthorize("isAuthorizedForEntity(#indicatorId, 'indicator', 'editor')")
+    public ResponseEntity updateIndicatorAsBody(
+            @P("indicatorId") String indicatorId,
             IndicatorPUTInputType indicatorData) {
         LOG.info("Received request to update indicator features for indicator '{}'", indicatorId);
 
