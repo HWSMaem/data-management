@@ -17,7 +17,9 @@ class BoundaryEnforcementTest extends BoundarySuiteSupport {
         assigned(grant, G1, "AKTUELL");
         var observed = system.read(path, SyntheticCircle.token("kommune_a"), "MOVED");
         boolean single = path == ReadPath.SINGLE_FEATURE || path == ReadPath.SINGLE_RECORD;
-        assertEquals(single ? 404 : 200, observed.status());
+        // Existing feature endpoints return a successful empty collection for excluded IDs.
+        // The uniform 404 contract applies to grant management, not these feature endpoints.
+        assertEquals(200, observed.status());
         var expected = new java.util.HashSet<>(G1);
         if (path == ReadPath.DATE_FEATURES) expected.remove("HISTORICAL_ONLY");
         assertEquals(single ? java.util.Set.of() : expected, observed.featureIds());

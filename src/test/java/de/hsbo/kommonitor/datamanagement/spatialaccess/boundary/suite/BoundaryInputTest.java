@@ -49,7 +49,7 @@ class BoundaryInputTest extends BoundarySuiteSupport {
 
     @Test void unreadableReferenceReturns403WithoutSaving() throws Exception {
         // Keep the actor creator of TARGET but remove all its read paths on REFERENCE.
-        sql("DELETE FROM metadataspatialunits_permissions WHERE datasetid=?", BoundaryFixture.REFERENCE);
+        sql("DELETE FROM metadataspatialunits_permissions WHERE metadataspatialunits_id=?", BoundaryFixture.REFERENCE);
         sql("UPDATE metadataspatialunits SET owner_organizationalunitid='kommune_b' WHERE datasetid=?", BoundaryFixture.REFERENCE);
         var before = Set.copyOf(snapshot());
         assertEquals(403, system.save(null, reference(BoundaryFixture.TARGET, "G1"), SyntheticCircle.token("kreis")).status());
@@ -59,6 +59,8 @@ class BoundaryInputTest extends BoundarySuiteSupport {
     @ParameterizedTest @ValueSource(strings = {"TARGET", "REFERENCE"})
     void zeroPhysicalSridIsRejectedBeforePersistence(String level) throws Exception {
         String table = level.equals("TARGET") ? BoundaryFixture.TARGET_TABLE : BoundaryFixture.REFERENCE_TABLE;
+        // The integrated adapter's auxiliary indicator view depends on the target geometry type.
+        sql("DROP VIEW IF EXISTS \"b3_suite_VIEW\"");
         sql("ALTER TABLE " + table + " ALTER COLUMN geometry TYPE geometry(Geometry) USING ST_SetSRID(geometry,0)");
         var before = Set.copyOf(snapshot());
         assertEquals(400, system.save(null, reference(BoundaryFixture.TARGET, "G1"), SyntheticCircle.token("kreis")).status());

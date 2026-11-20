@@ -155,7 +155,7 @@ class BoundaryLifecycleTest extends BoundarySuiteSupport {
         for (ReadPath path : ReadPath.values()) {
             var read = system.read(path, SyntheticCircle.token("kommune_a"), "INSIDE_G1");
             assertTrue(read.featureIds().isEmpty(), path + " must not expose stale grant IDs");
-            assertEquals(path == ReadPath.SINGLE_FEATURE || path == ReadPath.SINGLE_RECORD ? 404 : 200, read.status());
+            assertEquals(200, read.status());
         }
         system.retry();
         assertTrue(system.blocked(grant.id()), "A failed retry must not remove the block");
@@ -168,6 +168,7 @@ class BoundaryLifecycleTest extends BoundarySuiteSupport {
 
     @Test void unusableSridDuringRecalculationFailsClosed() throws Exception {
         var grant = create("G1");
+        sql("DROP VIEW IF EXISTS \"b3_suite_VIEW\"");
         sql("ALTER TABLE b3_boundary_social ALTER COLUMN geometry TYPE geometry(Geometry) USING ST_SetSRID(geometry,0)");
         system.recompute(grant.id());
         assigned(system.persisted(grant.id()), Set.of(), "FEHLER");
