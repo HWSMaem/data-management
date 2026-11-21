@@ -20,6 +20,8 @@ public class BoundaryAssignmentTransactions {
     @PersistenceContext
     private EntityManager entityManager;
     private final SpatialAccessLocks locks;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
     private final BoundaryAssignmentService assignments;
 
     public BoundaryAssignmentTransactions(SpatialAccessLocks locks,
@@ -30,11 +32,13 @@ public class BoundaryAssignmentTransactions {
 
     public List<UUID> affected(String spatialUnitId) {
         locks.acquireGlobal();
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         String condition = spatialUnitId == null ? "" : " and (g.spatialUnitId = :level or g.referenceSpatialUnitId = :level)";
         var query = entityManager.createQuery("select g.id from SpatialAccessGrantEntity g"
                 + " where g.referenceSpatialUnitId is not null" + condition + " order by g.id", UUID.class);
         if (spatialUnitId != null) query.setParameter("level", spatialUnitId);
         return query.getResultList();
+        }
     }
 
     public void recompute(UUID id) {
@@ -47,6 +51,7 @@ public class BoundaryAssignmentTransactions {
 
     public void markFailed(UUID id) {
         locks.acquireGlobal();
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         SpatialAccessGrantEntity grant = entityManager.find(SpatialAccessGrantEntity.class, id);
         if (grant != null && grant.getReferenceSpatialUnitId() != null) {
             grant.setFeatureIds(Set.of());
@@ -56,5 +61,6 @@ public class BoundaryAssignmentTransactions {
             grant.setAssignmentMessage("Die räumliche Zuordnung konnte nicht berechnet werden.");
         }
         entityManager.flush();
+        }
     }
 }

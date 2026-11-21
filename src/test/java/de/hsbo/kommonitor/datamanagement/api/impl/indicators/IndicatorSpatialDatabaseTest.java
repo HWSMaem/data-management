@@ -11,6 +11,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class IndicatorSpatialDatabaseTest {
+    @Test void onlyTheTerminalTableSuffixChanges() {
+        assertEquals("P_x_VIEW_y_VIEW",IndicatorDatabaseHandler.getViewTableNameFromValueTableName("P_x_VIEW_y_VALUES"));
+        assertEquals("P_x_VALUES_y_VIEW",IndicatorDatabaseHandler.getViewTableNameFromValueTableName("P_x_VALUES_y_VALUES"));
+    }
     @Test void cleanupDropsTableEvenWhenViewWasNeverCreated() throws Exception {
         Connection connection = mock(Connection.class); Statement statement = mock(Statement.class);
         when(connection.createStatement()).thenReturn(statement);

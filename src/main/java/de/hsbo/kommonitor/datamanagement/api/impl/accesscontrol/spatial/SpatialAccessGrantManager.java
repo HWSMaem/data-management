@@ -26,6 +26,8 @@ public class SpatialAccessGrantManager {
     private final GeoresourcesMetadataRepository georesources;
     private final OrganizationalUnitManager organizations;
     private final SpatialAccessLocks locks;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
     @PersistenceContext
     private EntityManager entityManager;
     private final ObjectProvider<BoundaryAssignmentService> boundaryAssignments;
@@ -68,6 +70,7 @@ public class SpatialAccessGrantManager {
         validateInput(input);
         MetadataSpatialUnitsEntity target = locks.lockTargetRow(input.getSpatialUnitId());
         if (target == null) throw SpatialAccessGrantException.invalid();
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         requireManage(target, provider);
         SpatialAccessGrantEntity grant = new SpatialAccessGrantEntity();
         grant.setSpatialUnitId(target.getDatasetId());
@@ -75,6 +78,7 @@ public class SpatialAccessGrantManager {
         entityManager.persist(grant);
         entityManager.flush();
         return overview(grant);
+        }
     }
 
     public SpatialAccessGrantOverview update(UUID id, SpatialAccessGrantInput input, AuthInfoProvider provider) {
@@ -82,20 +86,25 @@ public class SpatialAccessGrantManager {
         SpatialAccessGrantEntity grant = find(id);
         MetadataSpatialUnitsEntity target = locks.lockTargetRow(grant.getSpatialUnitId());
         // Rights are always checked against the persisted target, before the replacement input.
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         requireManage(target, provider);
         validateInput(input);
         if (!grant.getSpatialUnitId().equals(input.getSpatialUnitId())) throw SpatialAccessGrantException.invalid();
         replace(grant, input, target, provider);
         entityManager.flush();
         return overview(grant);
+        }
     }
 
     public void delete(UUID id, AuthInfoProvider provider) {
         locks.acquireGlobal();
         SpatialAccessGrantEntity grant = find(id);
-        requireManage(locks.lockTargetRow(grant.getSpatialUnitId()), provider);
+        var target = locks.lockTargetRow(grant.getSpatialUnitId());
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
+        requireManage(target, provider);
         entityManager.remove(grant);
         entityManager.flush();
+        }
     }
 
     private SpatialAccessGrantEntity find(UUID id) {

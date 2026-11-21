@@ -506,6 +506,11 @@ class BoundaryAssignmentConcurrencyTest {
 
     private SpatialUnitsManager spatialManager(OGCWebServiceManager ogc, IndicatorsManager indicators, boolean proxied) {
         var units = new SpatialUnitsManager();
+        // This grant/boundary-only fixture has no private-result subsystem.
+        ReflectionTestUtils.setField(units,"privateResults",mock(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class));
+        // Non-proxied legacy scope tests exercise lexical completion only. Real
+        // the global grant lock/r7 acquisition is covered separately with the complete Spring graph.
+        ReflectionTestUtils.setField(units,"spatialAccessLocks",proxied ? locks : mock(SpatialAccessLocks.class));
         ReflectionTestUtils.setField(units, "boundaryAssignments", context.getBeanProvider(BoundaryAssignmentUpdater.class));
         ReflectionTestUtils.setField(units, "spatialUnitsMetadataRepo", context.getBean(SpatialUnitsMetadataRepository.class));
         ReflectionTestUtils.setField(units, "spatialAccessTargetGuard", context.getBean(SpatialAccessTargetGuard.class));

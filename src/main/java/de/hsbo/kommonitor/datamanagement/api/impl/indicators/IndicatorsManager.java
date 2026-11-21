@@ -64,6 +64,10 @@ import jakarta.transaction.Transactional;
 @Repository
 @Component
 public class IndicatorsManager {
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator privateResultWriter;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager privateResultTransactionManager;
+
 
     @Autowired
     private SpatialAccessGrantRepository spatialAccessGrants;
@@ -160,6 +164,7 @@ public class IndicatorsManager {
                     .findByIndicatorMetadataId(indicatorId);
 
             for (IndicatorSpatialUnitJoinEntity indicatorSpatialUnitJoinEntity : indicatorSpatialUnits) {
+                if(privateResults.hasMarker(indicatorSpatialUnitJoinEntity.getIndicatorMetadataId(),indicatorSpatialUnitJoinEntity.getSpatialUnitId()))continue;
 
                 try {
                     String datasetTitle = createTitleForWebService(indicatorSpatialUnitJoinEntity.getSpatialUnitName(),
@@ -201,6 +206,8 @@ public class IndicatorsManager {
     }
 
     public String updateIndicatorPermissions(PermissionLevelInputType indicatorData, String indicatorId, String spatialUnitId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        if(Boolean.TRUE.equals(indicatorData.getIsPublic()))privateResults.rejectMutation(indicatorId,spatialUnitId);
         LOG.info("Trying to update indicator roles for indicatorId '{}' and spatialUnitId '{}'", indicatorId, spatialUnitId);
         if (indicatorsSpatialUnitsRepo.existsByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId)) {
             IndicatorSpatialUnitJoinEntity indicatorEntity = indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId);
@@ -229,9 +236,12 @@ public class IndicatorsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update indicator metadata, but no dataset exists with datasetId " + indicatorId);
         }
+    
+        }
     }
 
     public String updateIndicatorPermissions(PermissionLevelInputType indicatorData, String indicatorId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
         LOG.info("Trying to update indicator roles for indicatorId '{}'", indicatorId);
         if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
             var indicatorEntity = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -259,9 +269,12 @@ public class IndicatorsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update indicator permissions, but no dataset exists with datasetId " + indicatorId);
         }
+    
+        }
     }
 
     public String updateOwnership(OwnerInputType owner, String indicatorId, String spatialUnitId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
         LOG.info("Trying to update indicator ownership for indicatorId '{}' and spatialUnitId '{}'", indicatorId, spatialUnitId);
         if (indicatorsSpatialUnitsRepo.existsByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId)) {
             IndicatorSpatialUnitJoinEntity indicatorEntity = indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId);
@@ -279,9 +292,12 @@ public class IndicatorsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update indicator permissions, but no dataset exists with datasetId " + indicatorId);
         }
+    
+        }
     }
 
     public String updateOwnership(OwnerInputType owner, String indicatorId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
         LOG.info("Trying to update indicator metadata ownership for datasetId '{}'", indicatorId);
         if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
             MetadataIndicatorsEntity metadataEntity = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -294,6 +310,8 @@ public class IndicatorsManager {
             LOG.error("No indicator dataset with datasetId '{}' was found in database. Update ownership request has no effect.", indicatorId);
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update indicator ownership, but no dataset exists with datasetId " + indicatorId);
+        }
+    
         }
     }
 
@@ -387,6 +405,8 @@ public class IndicatorsManager {
     }
 
     public void updateJoinedSpatialUnitName(String spatialUnitId, String newName) {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
     	List<IndicatorSpatialUnitJoinEntity> affectedIndicatorEntries = indicatorsSpatialUnitsRepo.findBySpatialUnitId(spatialUnitId);
 
         for (IndicatorSpatialUnitJoinEntity affectedIndicatorEntry : affectedIndicatorEntries) {
@@ -402,9 +422,71 @@ public class IndicatorsManager {
 
         lastModManager.updateLastDatabaseModificationIndicators();
 
+    
+        }
     }
 
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public String updateFeatures(IndicatorPUTInputType indicatorData, String indicatorId) throws Exception {
+        return updateFeaturesOrRecover(indicatorData,indicatorId,null);
+    }
+    /** Host-only Java maintenance entry. Never mapped to a controller, body or header. */
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public String recoverPrivateResult(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.RecoveryPermit permit,IndicatorPUTInputType indicatorData,String indicatorId) throws Exception {
+        return updateFeaturesOrRecover(indicatorData,indicatorId,java.util.Objects.requireNonNull(permit));
+    }
+    private String updateFeaturesOrRecover(IndicatorPUTInputType indicatorData,String indicatorId,de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.RecoveryPermit recovery) throws Exception {
+        try (var lease=privateResults.writeLock()) {
+            var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
+            if(indicatorData.getPrivateResult()==null) {
+                if(recovery!=null)throw de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.error(409);
+                return inTransaction(tx,()->{
+                    var meta=indicatorsMetadataRepo.findByDatasetId(indicatorId);
+                    if(meta!=null) {
+                        var spatial=resolveSpatialUnitForImport(indicatorData.getApplicableSpatialUnit(),meta);
+                        privateResults.rejectMutation(indicatorId,spatial.getDatasetId());
+                    }
+                    return updateFeaturesUnprotected(indicatorData,indicatorId);
+                });
+            }
+            Object[] prepared=inTransaction(tx,()->{
+                var meta=indicatorsMetadataRepo.findByDatasetId(indicatorId);
+                if(meta==null)throw de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.error(404);
+                var spatial=resolveSpatialUnitForImport(indicatorData.getApplicableSpatialUnit(),meta);
+                var join=indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatial.getDatasetId());
+                RestrictedEntity policy=join==null?meta:join;
+                for(var permission:policy.getPermissions())if(permission.getOrganizationalUnit()!=null)permission.getOrganizationalUnit().getName();
+                if(policy.getOwner()!=null)policy.getOwner().getOrganizationalUnitId();
+                meta.getAvailableTimestamps();
+                return new Object[]{meta,spatial,join};
+            });
+            var meta=(MetadataIndicatorsEntity)prepared[0];var spatial=(MetadataSpatialUnitsEntity)prepared[1];
+            de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.Writer writer=()->inTransaction(tx,()->{
+                if(recovery==null)updateFeaturesUnprotected(indicatorData,indicatorId);
+                else writeRecoveredFeatures(indicatorData,indicatorId,spatial);
+                return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatial.getDatasetId());
+            });
+            return recovery==null?privateResultWriter.execute(indicatorId,spatial,meta,(IndicatorSpatialUnitJoinEntity)prepared[2],indicatorData,authInfoProviderFactory.createAuthInfoProvider(),writer)
+                :privateResultWriter.recover(recovery,indicatorId,spatial,meta,(IndicatorSpatialUnitJoinEntity)prepared[2],indicatorData,authInfoProviderFactory.createAuthInfoProvider(),writer);
+        }
+    }
+    @FunctionalInterface private interface CheckedWork<T>{T run() throws Exception;}
+    private <T> T inTransaction(org.springframework.transaction.support.TransactionTemplate tx,CheckedWork<T> work) throws Exception {
+        try{return tx.execute(status->{try{return work.run();}catch(Exception e){throw new PrivateResultWorkException(e);}});}
+        catch(PrivateResultWorkException e){throw (Exception)e.getCause();}
+    }
+    private static class PrivateResultWorkException extends RuntimeException {PrivateResultWorkException(Exception cause){super(cause);}}
+    private void writeRecoveredFeatures(IndicatorPUTInputType input,String indicator,MetadataSpatialUnitsEntity spatial) throws Exception {
+        var existing=indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicator,spatial.getDatasetId());
+        if(existing!=null)IndicatorDatabaseHandler.deleteIndicatorValueTable(existing.getIndicatorViewTableName());
+        String values=createIndicatorValueTable(input.getIndicatorValues(),indicator,checkInputData(input));
+        String view=IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromValueTableName(values,spatial);
+        var metadata=indicatorsMetadataRepo.findByDatasetId(indicator);
+        persistNamesOfIndicatorTablesAndServicesInJoinTable(indicator,metadata.getDatasetName(),spatial.getDatasetName(),view,null,input.getPermissions(),input.getOwnerId(),false,spatial);
+        metadata=addNewTimestampsToMetadataEntry(input.getIndicatorValues(),metadata);metadata.setLastUpdate(java.util.Calendar.getInstance().getTime());indicatorsMetadataRepo.saveAndFlush(metadata);
+        lastModManager.updateLastDatabaseModificationIndicators();
+    }
+    private String updateFeaturesUnprotected(IndicatorPUTInputType indicatorData, String indicatorId) throws Exception {
         LOG.info("Trying to update indicator features for datasetId '{}'", indicatorId);
         if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
             String spatialUnitName = indicatorData.getApplicableSpatialUnit();
@@ -442,10 +524,10 @@ public class IndicatorsManager {
                 String styleName;
 
                 DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-                styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
+                styleName = indicatorData.getPrivateResult()!=null ? null : publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
 
 
-                ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
+                if(indicatorData.getPrivateResult()==null) ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
 
                 /*
                  * set wms and wfs urls within metadata
@@ -463,7 +545,9 @@ public class IndicatorsManager {
                 String indicatorValueTable = null;
                 boolean publishedAsService = false;
                 try {
-                    indicatorValueTable = createIndicatorValueTable(indicatorData.getIndicatorValues(), indicatorId, valueType);
+                    indicatorValueTable = indicatorData.getPrivateResult()==null
+                            ? createIndicatorValueTable(indicatorData.getIndicatorValues(), indicatorId, valueType)
+                            : IndicatorDatabaseHandler.createPrivateIndicatorValueTable(indicatorData.getIndicatorValues(), valueType);
                     indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromValueTableName(indicatorValueTable, spatialUnit);
 //					deleteIndicatorValueTable(indicatorValueTable);
 
@@ -471,9 +555,9 @@ public class IndicatorsManager {
                     String styleName;
 
                     DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-                    styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
+                    styleName = indicatorData.getPrivateResult()!=null ? null : publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
 
-                    publishedAsService = ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
+                    publishedAsService = indicatorData.getPrivateResult()==null && ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
 
                     persistNamesOfIndicatorTablesAndServicesInJoinTable(indicatorId, indicatorMetadataEntry.getDatasetName(),
                             spatialUnitName, indicatorViewTableName, styleName,
@@ -783,71 +867,105 @@ public class IndicatorsManager {
 
     public String getValidIndicatorFeatures(String indicatorId, String spatialUnitId, BigDecimal year,
                                             BigDecimal month, BigDecimal day, String simplifyGeometries) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         return getValidIndicatorFeatures(indicatorId, spatialUnitId, year, month, day, simplifyGeometries, null);
+    
+        }
     }
 
     public String getValidIndicatorFeatures(String indicatorId, String spatialUnitId, BigDecimal year,
                                             BigDecimal month, BigDecimal day, String simplifyGeometries, AuthInfoProvider provider) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving valid indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
 
+        if(privateResults.hasMarker(indicatorId,spatialUnitId)) {
+            DataStore store=DatabaseHelperUtil.getPostGisDataStore();
+            try{return privateResults.json(IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName,store,year,month,day,simplifyGeometries,read.filter()));}
+            finally{store.dispose();}
+        }
         return IndicatorDatabaseHandler.getValidFeatures(indicatorViewTableName, year, month, day, simplifyGeometries, read.filter());
+    
+        }
     }
 
     public String getIndicatorFeatures(String indicatorId, String spatialUnitId, String simplifyGeometries) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         return getIndicatorFeatures(indicatorId, spatialUnitId, simplifyGeometries, null);
+    
+        }
     }
 
     public String getIndicatorFeatures(String indicatorId, String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving all indicator features from Dataset with id '{}'for spatialUnitId '{}' ", indicatorId, spatialUnitId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
 
+        if(privateResults.hasMarker(indicatorId,spatialUnitId)) {
+            DataStore store=DatabaseHelperUtil.getPostGisDataStore();
+            try{return privateResults.json(IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName,store,simplifyGeometries,read.filter()));}
+            finally{store.dispose();}
+        }
         return IndicatorDatabaseHandler.getIndicatorFeatures(indicatorViewTableName, simplifyGeometries, read.filter());
+    
+        }
     }
 
     public FeatureCollection getIndicatorFeatureCollection(String indicatorId, String spatialUnitId, String simplifyGeometries, DataStore dataStore) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving all public indicator features from Dataset with id '{}'for spatialUnitId '{}' as FeatureCollection", indicatorId, spatialUnitId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, null);
         String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter());
+        return privateResults.materialize(IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter()), dataStore.getSchema(indicatorViewTableName));
+    
+        }
     }
 
     public FeatureCollection getIndicatorFeatureCollection(String indicatorId, String spatialUnitId, String simplifyGeometries, AuthInfoProvider provider, DataStore dataStore) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving all indicator features from Dataset with id '{}'for spatialUnitId '{}' as FeatureCollection", indicatorId, spatialUnitId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter());
+        return privateResults.materialize(IndicatorDatabaseHandler.getIndicatorsFeatures(indicatorViewTableName, dataStore, simplifyGeometries, read.filter()), dataStore.getSchema(indicatorViewTableName));
+    
+        }
     }
 
     public FeatureCollection getValidIndicatorFeatureCollection(String indicatorId, String spatialUnitId, BigDecimal year,
                                             BigDecimal month, BigDecimal day, String simplifyGeometries, DataStore datastore) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving valid public indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, null);
         String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter());
+        return privateResults.materialize(IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter()), datastore.getSchema(indicatorViewTableName));
+    
+        }
     }
 
     public FeatureCollection getValidIndicatorFeatureCollection(String indicatorId, String spatialUnitId, BigDecimal year,
                                             BigDecimal month, BigDecimal day, String simplifyGeometries, DataStore datastore, AuthInfoProvider provider) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving valid indicator features from Dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
 
-        return IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter());
+        return privateResults.materialize(IndicatorDatabaseHandler.getValidIndicatorFeatures(indicatorViewTableName, datastore, year, month, day, simplifyGeometries, read.filter()), datastore.getSchema(indicatorViewTableName));
+    
+        }
     }
 
     private record IndicatorReadContext(String view, FeatureFilter filter) { }
@@ -857,12 +975,22 @@ public class IndicatorsManager {
         String view = getIndicatorViewTableName(indicatorId, spatialUnitId, provider);
         IndicatorSpatialUnitJoinEntity join = indicatorsSpatialUnitsRepo
                 .findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId);
+        privateResults.requireReadable(join,provider);
+        privateResults.rememberHeaders(join);
         return new IndicatorReadContext(view, SpatialAccessFilter.ids(SpatialAccessFilter.indicator(
                 join, provider, SpatialAccessFilter.snapshot(spatialAccessGrants))));
     }
 
     private void suppressRestrictedReferenceValues(IndicatorOverviewType output,
             MetadataIndicatorsEntity metadata, AuthInfoProvider provider) {
+        try(var lease=privateResults.readLock()) {
+            for(var join:indicatorsSpatialUnitsRepo.findByIndicatorMetadataId(metadata.getDatasetId())) {
+                if(privateResults.hasMarker(join.getIndicatorMetadataId(),join.getSpatialUnitId())) {
+                    try {privateResults.requireReadable(join,provider);}
+                    catch(Exception e){IndicatorsMapper.clearRegionalReferenceValues(output);return;}
+                }
+            }
+        } catch(Exception e){IndicatorsMapper.clearRegionalReferenceValues(output);return;}
         // This check concerns non-public metadata; feature decisions always use each join.
         if (Boolean.TRUE.equals(metadata.isPublic())) return;
         var grants = SpatialAccessFilter.snapshot(spatialAccessGrants);
@@ -907,6 +1035,8 @@ public class IndicatorsManager {
 
 
     public boolean deleteIndicatorDatasetById(String indicatorId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,null);
 		LOG.info("Trying to delete indicator dataset with datasetId '{}'", indicatorId);
 		boolean success = true;
 		if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
@@ -994,7 +1124,9 @@ public class IndicatorsManager {
 			throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
 					"Tried to delete indicator dataset, but no dataset exists with datasetId " + indicatorId);
 		}
-	}
+	
+        }
+    }
 
     private void removeAnyLinkedRoles_indicator(MetadataIndicatorsEntity indicatorEntity) {
         indicatorEntity.setPermissions(new ArrayList<>());
@@ -1014,6 +1146,8 @@ public class IndicatorsManager {
     }
 
 	public boolean deleteIndicatorDatasetByIdAndSpatialUnitId(String indicatorId, String spatialUnitId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,spatialUnitId);
 		LOG.info("Trying to delete indicator dataset with datasetId '{}' and spatialUnitId '{}'", indicatorId, spatialUnitId);
 		if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
 			boolean success = true;
@@ -1063,9 +1197,13 @@ public class IndicatorsManager {
 			throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
 					"Tried to delete indicator dataset, but no dataset exists with datasetId " + indicatorId);
 		}
-	}
+	
+        }
+    }
 
     public boolean deleteIndicatorLayersForSpatialUnitId(String spatialUnitId) {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
 		LOG.info("Trying to delete all indicator layers associated with the spatialUnitId '{}'", spatialUnitId);
 		if (indicatorsSpatialUnitsRepo.existsBySpatialUnitId(spatialUnitId)) {
 			List<IndicatorSpatialUnitJoinEntity> indicatorDatasetsForSpatialUnit = indicatorsSpatialUnitsRepo.findBySpatialUnitId(spatialUnitId);
@@ -1129,10 +1267,14 @@ public class IndicatorsManager {
             return false;
         }
 
+    
+        }
     }
 
     public boolean deleteIndicatorDatasetByIdAndDate(String indicatorId, String spatialUnitId, BigDecimal year, BigDecimal month,
 			BigDecimal day) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,spatialUnitId);
 		LOG.info("Trying to delete indicator dataset with datasetId '{}' and spatialUnitId '{}' and date '{}-{}-{}'", indicatorId, spatialUnitId, year, month, day);
 		if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
 			MetadataIndicatorsEntity indicatorMetadataEntry = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -1192,7 +1334,9 @@ public class IndicatorsManager {
 			throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
 					"Tried to delete indicator dataset, but no dataset exists with datasetId " + indicatorId);
 		}
-	}
+	
+        }
+    }
 
     public IndicatorOverviewType addIndicator(IndicatorPOSTInputType indicatorData) throws Exception {
         String spatialUnitName = null;
@@ -1450,8 +1594,8 @@ public class IndicatorsManager {
         entity.setIndicatorValueTableName(indicatorViewTableName);
         entity.setSpatialUnitId(spatialUnitId);
         entity.setSpatialUnitName(spatialUnitName);
-        entity.setWmsUrl(ogcServiceManager.getWmsUrl(indicatorViewTableName));
-        entity.setWfsUrl(ogcServiceManager.getWfsUrl(indicatorViewTableName));
+        entity.setWmsUrl(privateResults.hasMarker(indicatorMetadataId,spatialUnitId) ? null : ogcServiceManager.getWmsUrl(indicatorViewTableName));
+        entity.setWfsUrl(privateResults.hasMarker(indicatorMetadataId,spatialUnitId) ? null : ogcServiceManager.getWfsUrl(indicatorViewTableName));
         entity.setDefaultStyleName(styleName);
 
         entity.setPermissions(permissionManager.retrievePermissions(permissions));
@@ -1694,32 +1838,44 @@ public class IndicatorsManager {
 
     public List<IndicatorPropertiesWithoutGeomType> getIndicatorFeaturePropertiesWithoutGeometry(String indicatorId,
                                                                                                  String spatialUnitId) throws SQLException, IOException, ResourceNotFoundException {
+        try(var privateResultLease=privateResults.readLock()) {
         return getIndicatorFeaturePropertiesWithoutGeometry(indicatorId, spatialUnitId, null);
+    
+        }
     }
 
     public List<IndicatorPropertiesWithoutGeomType> getIndicatorFeaturePropertiesWithoutGeometry(String indicatorId,
                                                                                                  String spatialUnitId,
                                                                                                  AuthInfoProvider provider) throws SQLException, IOException, ResourceNotFoundException {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving all indicator feature properties without geometries from dataset with id '{}'for spatialUnitId '{}' ", indicatorId, spatialUnitId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
         return IndicatorDatabaseHandler.getIndicatorFeaturePropertiesWithoutGeometries(indicatorViewTableName, read.filter());
+    
+        }
     }
 
     public List<IndicatorPropertiesWithoutGeomType> getValidIndicatorFeaturePropertiesWithoutGeometry(
             String indicatorId, String spatialUnitId, BigDecimal year, BigDecimal month, BigDecimal day) throws ResourceNotFoundException, IOException, SQLException {
+        try(var privateResultLease=privateResults.readLock()) {
         return getValidIndicatorFeaturePropertiesWithoutGeometry(indicatorId, spatialUnitId, year, month, day, null);
+    
+        }
     }
 
     public List<IndicatorPropertiesWithoutGeomType> getValidIndicatorFeaturePropertiesWithoutGeometry(
             String indicatorId, String spatialUnitId, BigDecimal year, BigDecimal month, BigDecimal day, AuthInfoProvider provider) throws ResourceNotFoundException, IOException, SQLException {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Retrieving valid indicator feature properties without geometries from dataset with id '{}'for spatialUnit '{}' for date '{}-{}-{}'", indicatorId, spatialUnitId,
                 year, month, day);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
         return IndicatorDatabaseHandler.getValidFeaturePropertiesWithoutGeometries(indicatorViewTableName, year, month, day, read.filter());
+    
+        }
     }
 
     public boolean deleteIndicatorReferencesByGeoresource(String georesourceId) {
@@ -1826,6 +1982,8 @@ public class IndicatorsManager {
     }
 
     public void recreateAllViewsForSpatialUnitById(String spatialUnitId) {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
 
         List<IndicatorSpatialUnitJoinEntity> affectedIndicatorEntries = indicatorsSpatialUnitsRepo.findBySpatialUnitId(spatialUnitId);
 
@@ -1840,13 +1998,17 @@ public class IndicatorsManager {
 			}
 		}
 
+    
+        }
     }
 
     public void recreateAllViews() {
+        try(var privateResultLease=privateResults.writeLock()) {
 
         List<IndicatorSpatialUnitJoinEntity> affectedIndicatorEntries = indicatorsSpatialUnitsRepo.findAll();
 
         for (IndicatorSpatialUnitJoinEntity affectedIndicatorEntry : affectedIndicatorEntries) {
+            if(privateResults.hasMarker(affectedIndicatorEntry.getIndicatorMetadataId(),affectedIndicatorEntry.getSpatialUnitId()))continue;
             String indicatorViewTableName = affectedIndicatorEntry.getIndicatorViewTableName();
 
 	        try {
@@ -1856,42 +2018,58 @@ public class IndicatorsManager {
 			}
 		}		        
 		
-	}
+	
+        }
+    }
 
     public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecords(String indicatorId,
                                                                                      String spatialUnitId, String featureId) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
         return getSingleIndicatorFeatureRecords(indicatorId,
                 spatialUnitId, featureId, null);
+    
+        }
     }
 
 	public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecord(String indicatorId,
 			String spatialUnitId, String featureId, String featureRecordId) throws Exception{
+        try(var privateResultLease=privateResults.readLock()) {
 		// TODO Auto-generated method stub
 		return getSingleIndicatorFeatureRecord(indicatorId, spatialUnitId, featureId, featureRecordId, null);
-	}
+	
+        }
+    }
 	
 	public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecords(String indicatorId,
 			String spatialUnitId, String featureId, AuthInfoProvider provider) throws Exception{
+        try(var privateResultLease=privateResults.readLock()) {
 		LOG.debug("Retrieving single indicator feature database records for dataset with id '{}' and spatialUnitId '{}' and featureId '{}'", indicatorId, spatialUnitId,
                 featureId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
         return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecords(indicatorViewTableName, featureId, read.filter());
+    
+        }
     }
 
 	public List<IndicatorPropertiesWithoutGeomType> getSingleIndicatorFeatureRecord(String indicatorId,
 			String spatialUnitId, String featureId, String featureRecordId, AuthInfoProvider provider) throws Exception {
+        try(var privateResultLease=privateResults.readLock()) {
 		LOG.debug("Retrieving single indicator feature database record for dataset with id '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId,
                 featureId, featureRecordId);
 
         IndicatorReadContext read = resolveIndicatorRead(indicatorId, spatialUnitId, provider);
         String indicatorViewTableName = read.view();
         return IndicatorDatabaseHandler.getSingleIndicatorFeatureRecord(indicatorViewTableName, featureId, featureRecordId, read.filter());
+    
+        }
     }
 
 	public boolean deleteSingleIndicatorFeatureRecordsByFeatureId(String indicatorId, String spatialUnitId,
 			String featureId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,spatialUnitId);
 		LOG.info("Trying to delete single indicator feature records for dataset with indicatorId '{}' and spatialUnitId '{}' and featureId '{}'", indicatorId, spatialUnitId, featureId);
 		if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
 			MetadataIndicatorsEntity indicatorMetadataEntry = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -1945,10 +2123,14 @@ public class IndicatorsManager {
 			throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
 					"Tried to delete indicator dataset, but no dataset exists with datasetId " + indicatorId);
 		}
-	}
+	
+        }
+    }
 
 	public boolean deleteSingleIndicatorFeatureRecordByFeatureId(String indicatorId, String spatialUnitId,
 			String featureId, String featureRecordId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,spatialUnitId);
 		LOG.info("Trying to delete single indicator feature record for dataset with indicatorId '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId, featureId, featureRecordId);
 		if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
 			MetadataIndicatorsEntity indicatorMetadataEntry = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -2002,10 +2184,14 @@ public class IndicatorsManager {
 			throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
 					"Tried to delete indicator dataset, but no dataset exists with datasetId " + indicatorId);
 		}
-	}
+	
+        }
+    }
 
 	public String updateFeatureRecordByRecordId(IndicatorPropertiesWithoutGeomType indicatorFeatureRecordData,
 			String indicatorId, String spatialUnitId, String featureId, String featureRecordId) throws Exception {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectMutation(indicatorId,spatialUnitId);
 		LOG.info("Trying to update indicator single feature record for indicatorId '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId, featureId, featureRecordId);
         if (indicatorsMetadataRepo.existsByDatasetId(indicatorId)) {
             MetadataIndicatorsEntity indicatorMetadataEntry = indicatorsMetadataRepo.findByDatasetId(indicatorId);
@@ -2049,6 +2235,8 @@ public class IndicatorsManager {
                     indicatorId);
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update indicator feature record, but no dataset exists with datasetId " + indicatorId);
+        }
+    
         }
     }
 }

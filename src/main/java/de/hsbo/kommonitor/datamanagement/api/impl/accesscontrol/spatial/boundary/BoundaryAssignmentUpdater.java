@@ -29,6 +29,11 @@ public class BoundaryAssignmentUpdater {
         if (TransactionSynchronizationManager.isActualTransactionActive()
                 && TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public int getOrder() {
+                    // The old write has physically completed and released its session
+                    // lease before this callback enters the updater monitor/new grant-lock transaction.
+                    return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.COMPLETION_RELEASE_ORDER + 1;
+                }
                 @Override public void afterCompletion(int status) { updater.updateFor(level); }
             });
             return () -> { };

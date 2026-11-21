@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 @Repository
 @Component
 public class SpatialUnitsManager {
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
+
 
     @Autowired
     private de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository spatialAccessGrants;
@@ -81,6 +83,9 @@ public class SpatialUnitsManager {
 
     @Autowired
     private SpatialAccessTargetGuard spatialAccessTargetGuard;
+
+    @Autowired
+    private de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessLocks spatialAccessLocks;
 
     @Autowired
     MessageResolver messageResolver;
@@ -296,7 +301,12 @@ public class SpatialUnitsManager {
     }
 
     public boolean deleteAllSpatialUnitFeaturesByDatasetById(String spatialUnitId) throws Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to delete all spatialUnit features from dataset with datasetId '{}'", spatialUnitId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
@@ -330,13 +340,17 @@ public class SpatialUnitsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to delete all spatialUnit features for dataset, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 
     public boolean deleteSpatialUnitDatasetById(String spatialUnitId) throws Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
-        // the global grant lock, target row, then grant check, before any feature/view/OGC/metadata side effect.
         spatialAccessTargetGuard.assertDeletable(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to delete spatialUnit dataset with datasetId '{}'", spatialUnitId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             boolean success = true;
@@ -405,6 +419,8 @@ public class SpatialUnitsManager {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Delete request has no effect.", spatialUnitId);
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(), "Tried to delete spatialUnit dataset, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 
@@ -429,12 +445,21 @@ public class SpatialUnitsManager {
     }
 
     public boolean deleteSpatialUnitDatasetByIdAndDate(String spatialUnitId, BigDecimal year, BigDecimal month, BigDecimal day) throws ResourceNotFoundException, IOException {
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
         // TODO fill method
         return false;
+    
+        }
     }
 
     public String updateFeatures(SpatialUnitPUTInputType featureData, String spatialUnitId) throws Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to update spatialUnit features for datasetId '{}'", spatialUnitId);
         logger.info("isPartialUpdate is set to " + featureData.getIsPartialUpdate());
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
@@ -468,10 +493,16 @@ public class SpatialUnitsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update spatialUnit features, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 
     public String updateMetadata(SpatialUnitPATCHInputType metadata, String spatialUnitId) throws Exception {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
         logger.info("Trying to update spatialUnit metadata for datasetId '{}'", spatialUnitId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
@@ -487,6 +518,8 @@ public class SpatialUnitsManager {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Update request has no effect.", spatialUnitId);
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to update spatialUnit metadata, but no dataset existes with datasetId " + spatialUnitId);
+        }
+    
         }
     }
 
@@ -782,7 +815,12 @@ public class SpatialUnitsManager {
     }
 
     public boolean deleteSingleSpatialUnitFeatureRecordsByFeatureId(String spatialUnitId, String featureId) throws Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to delete single spatialUnit feature database records for dataset with datasetId '{}' and featureId '{}'", spatialUnitId, featureId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
@@ -816,12 +854,19 @@ public class SpatialUnitsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to delete all spatialUnit features for dataset, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 
     public boolean deleteSingleSpatialUnitFeatureRecordByRecordId(String spatialUnitId, String featureId,
                                                                   String featureRecordId) throws Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to delete single spatialUnit feature database record for dataset with datasetId '{}' and featureId '{}' and recordId '{}'", spatialUnitId, featureId, featureRecordId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
@@ -855,12 +900,19 @@ public class SpatialUnitsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to delete all spatialUnit features for dataset, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 
     public String updateFeatureRecordByRecordId(String spatialUnitFeatureRecordData, String spatialUnitId,
                                                 String featureId, String featureRecordId) throws IOException, Exception {
-        try (var boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId)) {
+        spatialAccessLocks.acquireGlobal();
+        spatialAccessLocks.lockTargetRow(spatialUnitId);
+        BoundaryAssignmentUpdater.Registration boundaryUpdate = null;
+        try(var privateResultLease=privateResults.writeLock()) {
+        privateResults.rejectSpatialMutation(spatialUnitId);
+        boundaryUpdate = BoundaryAssignmentUpdater.register(boundaryAssignments == null ? null : boundaryAssignments.getIfAvailable(), spatialUnitId);
         logger.info("Trying to update single spatialUnit feature database record for dataset with datasetId '{}' and featureId '{}' and recordId '{}'", spatialUnitId, featureId, featureRecordId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
@@ -894,6 +946,8 @@ public class SpatialUnitsManager {
             throw new ResourceNotFoundException(HttpStatus.NOT_FOUND.value(),
                     "Tried to delete all spatialUnit features for dataset, but no dataset existes with datasetId " + spatialUnitId);
         }
+        } finally {
+            if (boundaryUpdate != null) boundaryUpdate.close();
         }
     }
 

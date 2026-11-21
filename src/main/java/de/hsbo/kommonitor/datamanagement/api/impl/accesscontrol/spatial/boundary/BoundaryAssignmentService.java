@@ -32,6 +32,8 @@ public class BoundaryAssignmentService {
     @PersistenceContext
     private EntityManager entityManager;
     private final SpatialAccessLocks locks;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
     private final SpatialUnitsMetadataRepository spatialUnits;
 
     public BoundaryAssignmentService(SpatialAccessLocks locks,
@@ -48,6 +50,8 @@ public class BoundaryAssignmentService {
     public void assignInput(SpatialAccessGrantEntity grant, MetadataSpatialUnitsEntity target,
                             MetadataSpatialUnitsEntity reference, String referenceFeatureId) {
         locks.acquireGlobal();
+        locks.lockTargetRow(target.getDatasetId());
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         Calculation result = calculate(target, reference, referenceFeatureId);
         if (MISSING.equals(result.status()) || INVALID_SRID.equals(result.status())) {
             throw SpatialAccessGrantException.invalid();
@@ -55,6 +59,7 @@ public class BoundaryAssignmentService {
         grant.setReferenceSpatialUnitId(reference.getDatasetId());
         grant.setReferenceFeatureId(referenceFeatureId);
         apply(grant, result);
+        }
     }
 
     /**
@@ -66,6 +71,7 @@ public class BoundaryAssignmentService {
         locks.acquireGlobal();
         if (grant.getReferenceSpatialUnitId() == null) return;
         MetadataSpatialUnitsEntity target = locks.lockTargetRow(grant.getSpatialUnitId());
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         MetadataSpatialUnitsEntity reference = spatialUnits.findByDatasetId(grant.getReferenceSpatialUnitId());
         Calculation result;
         if (reference == null) result = missing();
@@ -73,6 +79,7 @@ public class BoundaryAssignmentService {
         else result = calculate(target, reference, grant.getReferenceFeatureId());
         if (INVALID_SRID.equals(result.status())) result = failure();
         apply(grant, result);
+        }
     }
 
     private void apply(SpatialAccessGrantEntity grant, Calculation result) {

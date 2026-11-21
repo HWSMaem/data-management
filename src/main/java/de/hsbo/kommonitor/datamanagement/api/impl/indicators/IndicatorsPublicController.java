@@ -31,6 +31,8 @@ import java.util.List;
 
 @Controller
 public class IndicatorsPublicController extends BasePathController implements IndicatorsPublicApi {
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
+
 
     private static final Logger LOG = LoggerFactory.getLogger(IndicatorsPublicController.class);
 
@@ -72,12 +74,13 @@ public class IndicatorsPublicController extends BasePathController implements In
                     .body(JsonBytes);
 
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
     @Override
     public ResponseEntity<Resource> exportPublicIndicatorBySpatialUnitIdAndId(String indicatorId, String spatialUnitId, String format) {
+        try(var privateResultLease=privateResults.readLock()) {
         LOG.info("Received request to export indicators features for spatialUnitId '{}' and Id '{}' ",
                 spatialUnitId, indicatorId);
         DataStore dataStore = null;
@@ -90,7 +93,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                             spatialUnitId,
                             SimplifyGeometriesEnum.ORIGINAL.toString(),
                             dataStore);
-            if (featureCollection.isEmpty()) {
+            if (featureCollection.isEmpty() && !privateResults.hasMarker(indicatorId,spatialUnitId)) {
                 throw new Exception(String.format("No valid features could be retrieved for indicator %s and spatial unit %s.", indicatorId, spatialUnitId));
             }
 
@@ -113,12 +116,15 @@ public class IndicatorsPublicController extends BasePathController implements In
             if (dataStore != null) {
                 dataStore.dispose();
             }
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
+        }
+    
         }
     }
 
     @Override
     public ResponseEntity<Resource> exportPublicIndicatorBySpatialUnitIdAndIdAndYearAndMonth(String indicatorId, String spatialUnitId, BigDecimal year, BigDecimal month, BigDecimal day, String format) {
+        try(var privateResultLease=privateResults.readLock()) {
         DataStore dataStore = null;
         try {
             dataStore = DatabaseHelperUtil.getPostGisDataStore();
@@ -134,7 +140,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                             dataStore
                     );
 
-            if (featureCollection.isEmpty()) {
+            if (featureCollection.isEmpty() && !privateResults.hasMarker(indicatorId,spatialUnitId)) {
                 throw new Exception(String.format("No valid features could be retrieved for indicator %s and spatial unit %s. for date %s-%s-%s", indicatorId, spatialUnitId, year, month, day));
             }
 
@@ -157,7 +163,9 @@ public class IndicatorsPublicController extends BasePathController implements In
             if (dataStore != null) {
                 dataStore.dispose();
             }
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
+        }
+    
         }
     }
 
@@ -189,7 +197,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                     .contentType(MediaType.parseMediaType("application/vnd.geo+json")).body(JsonBytes);
 
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
@@ -206,7 +214,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                 return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
             }
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
@@ -223,7 +231,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                 return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
             }
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
@@ -240,7 +248,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                 return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
             }
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
@@ -262,7 +270,7 @@ public class IndicatorsPublicController extends BasePathController implements In
                             month, day);
             return new ResponseEntity<List<IndicatorPropertiesWithoutGeomType>>(indicatorFeatureProperties, HttpStatus.OK);
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
 
@@ -278,7 +286,7 @@ public class IndicatorsPublicController extends BasePathController implements In
             List<IndicatorPropertiesWithoutGeomType> indicatorFeatureProperties = indicatorsManager.getIndicatorFeaturePropertiesWithoutGeometry(indicatorId, spatialUnitId);
             return new ResponseEntity<List<IndicatorPropertiesWithoutGeomType>>(indicatorFeatureProperties, HttpStatus.OK);
         } catch (Exception e) {
-            return ApiUtils.createResponseEntityFromException(e);
+            return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
         }
     }
     
@@ -299,7 +307,7 @@ public class IndicatorsPublicController extends BasePathController implements In
 			return new ResponseEntity<List<IndicatorPropertiesWithoutGeomType>>(indicatorFeatureProperties,
 					HttpStatus.OK);
 		} catch (Exception e) {
-			return ApiUtils.createResponseEntityFromException(e);
+			return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
 		}
 	}
 
@@ -320,7 +328,7 @@ public class IndicatorsPublicController extends BasePathController implements In
 			return new ResponseEntity<List<IndicatorPropertiesWithoutGeomType>>(indicatorFeatureProperties,
 					HttpStatus.OK);
 		} catch (Exception e) {
-			return ApiUtils.createResponseEntityFromException(e);
+			return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e);
 		}
 	}
 

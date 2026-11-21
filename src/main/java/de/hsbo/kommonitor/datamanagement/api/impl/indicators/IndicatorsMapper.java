@@ -28,6 +28,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
 
 @Component
 public class IndicatorsMapper {
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
 
     /** Preserve the established response shape without mutating persisted reference values. */
     public static void clearRegionalReferenceValues(IndicatorOverviewType output) {
@@ -364,6 +365,11 @@ public class IndicatorsMapper {
 				item.setOwnerId(indicatorSpatialUnitJoinEntity.getOwner().getOrganizationalUnitId());
 			}
 			item.setIsPublic(indicatorSpatialUnitJoinEntity.isPublic());
+            var marker=privateResults.guard(indicatorSpatialUnitJoinEntity.getIndicatorMetadataId(),indicatorSpatialUnitJoinEntity.getSpatialUnitId());
+            if(marker!=null && !marker.isEmpty()) {
+                item.setPrivateResultGeneration(((Number)marker.get("generation")).longValue());
+                item.setPrivateResultState(IndicatorSpatialUnitJoinItem.PrivateResultStateEnum.fromValue((String)marker.get("state")));
+            }
 
 			indicatorSpatialUnitJoinItems.add(item);
 			// This is a QAD to prevent shared collection references for spatial unit roles

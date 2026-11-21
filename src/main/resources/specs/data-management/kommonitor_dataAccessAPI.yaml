@@ -1778,6 +1778,8 @@ paths:
                 type: string
                 format: byte
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -1870,6 +1872,8 @@ paths:
                 type: string
                 format: binary
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2081,6 +2085,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2204,6 +2210,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2373,6 +2381,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2455,6 +2465,8 @@ paths:
                 type: string
                 format: byte
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2583,6 +2595,8 @@ paths:
                 type: string
                 format: binary
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -2645,6 +2659,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4648,6 +4664,8 @@ paths:
                 type: string
                 format: byte
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4704,6 +4722,8 @@ paths:
                 type: string
                 format: binary
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4756,6 +4776,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4823,6 +4845,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4876,6 +4900,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -4958,6 +4984,8 @@ paths:
                 type: string
                 format: byte
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -5032,6 +5060,8 @@ paths:
                 type: string
                 format: binary
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -5096,6 +5126,8 @@ paths:
                 indicatorPropertiesWithoutGeomCollection:
                   $ref: './examples.yaml#/components/examples/IndicatorPropertiesWithoutGeomCollection'
           headers:
+            X-Kommonitor-Indicator-Join-Id:
+              $ref: '#/components/headers/X-Kommonitor-Indicator-Join-Id'
             X-Kommonitor-Private-Result-Generation:
               $ref: '#/components/headers/X-Kommonitor-Private-Result-Generation'
             X-Kommonitor-Private-Result-Revision:
@@ -10909,6 +10941,12 @@ components:
           tokenUrl: http://keycloak:8080/realms/kommonitor/protocol/openid-connect/token
           scopes: {}
   headers:
+    X-Kommonitor-Indicator-Join-Id:
+      description: Exact existing join entry ID from this already authorized concrete indicator/spatial-unit response, including a regular empty result. Never emitted on denied responses or pure indicator metadata.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
     X-Kommonitor-Private-Result-Generation:
       description: Active guard generation bound to already authorized response bytes. Omitted for unmarked legacy
         joins. No private values or origin headers on closed/public-unavailable reads.

@@ -15,6 +15,7 @@ import java.util.Optional;
 
 @Component
 public class ExportManager {
+    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
 
     private static final Logger LOG = LoggerFactory.getLogger(ExportManager.class);
 
@@ -22,6 +23,7 @@ public class ExportManager {
     private ExportServiceRepository exportServiceRepository;
 
     public File exportFeatureCollection(SimpleFeatureCollection featureCollection, String format) throws ResourceNotFoundException, IOException {
+        try(var privateResultLease=privateResults.readLock()) {
         Optional<DataExportService> exportService = exportServiceRepository.getService(format);
 
         if (exportService.isEmpty()) {
@@ -30,5 +32,6 @@ public class ExportManager {
         }
 
         return exportService.get().createExportFile(featureCollection);
+        }
     }
 }

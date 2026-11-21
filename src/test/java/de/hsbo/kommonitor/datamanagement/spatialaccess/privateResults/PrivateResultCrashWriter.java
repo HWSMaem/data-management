@@ -1,0 +1,52 @@
+package de.hsbo.kommonitor.datamanagement.spatialaccess.privateResults;
+
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.*;
+import org.springframework.aop.framework.ProxyFactory;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.nio.file.*;
+import java.math.BigDecimal;
+
+/** Separate JVM crash fixture. No test hook exists in product code. The interceptor
+ * wraps only the actual coordinator's real synchronous GeoTools writer callback. */
+public class PrivateResultCrashWriter {
+    public static void main(String[] args) throws Exception {
+        try(var h=new PrivateResultHarness(args[0])) {
+            h.start();h.writerPrincipal();
+            if("restart-read".equals(args[1])) {
+                for(String group:java.util.List.of("kommune_a","weitere")) {
+                    h.principal(group);
+                    new org.springframework.transaction.support.TransactionTemplate(h.transactions).execute(status->{
+                        try {
+                            ((IndicatorsManager)h.beans.get(IndicatorsManager.class)).getValidIndicatorFeatures("N","b3-circle",BigDecimal.valueOf(2021),BigDecimal.ONE,BigDecimal.ONE,"original",h.provider);
+                            throw new AssertionError("Restart opened blocked result");
+                        }catch(PrivateResultWire.PrivateResultException e){if(e.getStatusCode().value()!=404)throw new AssertionError(e);return null;}
+                        catch(Exception e){throw new IllegalStateException(e);}
+                    });
+                }
+                System.out.println("RESTART_CLOSED=404");return;
+            }
+            Object target=h.beans.get(PrivateResultWriteCoordinator.class);
+            var proxy=new ProxyFactory(target);proxy.setProxyTargetClass(true);
+            proxy.addAdvice((MethodInterceptor)invocation->{
+                if("execute".equals(invocation.getMethod().getName())) {
+                    if("before-block".equals(args[1]))Runtime.getRuntime().halt(40);
+                    Object[] parameters=invocation.getArguments();
+                    var writer=(PrivateResultWriteCoordinator.Writer)parameters[parameters.length-1];
+                    parameters[parameters.length-1]=(PrivateResultWriteCoordinator.Writer)()->{
+                        if("before-write".equals(args[1]))Runtime.getRuntime().halt(41);
+                        var written=writer.write();
+                        if("after-write".equals(args[1]))Runtime.getRuntime().halt(42);
+                        return written;
+                    };
+                }
+                return invocation.proceed();
+            });
+            ReflectionTestUtils.setField(h.beans.get(IndicatorsManager.class),"privateResultWriter",proxy.getProxy());
+            var body=new com.fasterxml.jackson.databind.ObjectMapper().readTree(Files.readString(Path.of(args[2])));
+            var response=h.putPrivate(body).getResponse();
+            throw new AssertionError("Crash point not reached, status="+response.getStatus());
+        }
+    }
+}

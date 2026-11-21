@@ -48,6 +48,12 @@
 
 
     <dependencies>
+        <!-- RFC 8785 JSON canonicalization (Apache-2.0). -->
+        <dependency>
+            <groupId>io.github.erdtman</groupId>
+            <artifactId>java-json-canonicalization</artifactId>
+            <version>1.1</version>
+        </dependency>
         <dependency>
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-admin-client</artifactId>

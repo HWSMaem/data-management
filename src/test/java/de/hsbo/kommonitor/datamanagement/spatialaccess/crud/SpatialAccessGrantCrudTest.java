@@ -552,6 +552,8 @@ class SpatialAccessGrantCrudTest {
 
     private SpatialUnitsManager deleteManager() {
         var result = new SpatialUnitsManager();
+        // This suite isolates existing grant deletion precedence for unmarked data.
+        ReflectionTestUtils.setField(result,"privateResults",mock(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class));
         ReflectionTestUtils.setField(result, "spatialAccessTargetGuard", guard);
         ReflectionTestUtils.setField(result, "spatialUnitsMetadataRepo", spatialUnits);
         ReflectionTestUtils.setField(result, "indicatorsManager", mock(IndicatorsManager.class));

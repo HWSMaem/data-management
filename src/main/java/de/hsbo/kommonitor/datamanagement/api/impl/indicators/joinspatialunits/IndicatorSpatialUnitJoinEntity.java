@@ -35,6 +35,13 @@ public class IndicatorSpatialUnitJoinEntity implements Serializable, RestrictedE
     private String wmsUrl = null;
     private String wfsUrl = null;
     private String defaultStyleName = null;
+    /** Read-only projection of the durable natural marker; imports cannot replace it. */
+    @OneToOne(fetch=FetchType.LAZY,optional=true)
+    @JoinColumns({
+        @JoinColumn(name="indicatormetadataid",referencedColumnName="indicator_id",insertable=false,updatable=false),
+        @JoinColumn(name="spatialunitid",referencedColumnName="spatial_unit_id",insertable=false,updatable=false)
+    })
+    private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultGuardEntity privateResultGuard;
     @Transient
     private List<PermissionLevelType> userPermissions;
 

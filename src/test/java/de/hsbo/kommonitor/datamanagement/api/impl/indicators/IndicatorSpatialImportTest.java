@@ -32,6 +32,12 @@ class IndicatorSpatialImportTest {
     private MockedStatic<IndicatorsMapper> mapper;
 
     @BeforeEach void setup() throws Exception {
+        // This suite isolates unmarked legacy import selection. Actual private
+        // locking/transactions are covered by the PostGIS HTTP suites.
+        ReflectionTestUtils.setField(manager,"privateResults",mock(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class));
+        var transactions=mock(org.springframework.transaction.PlatformTransactionManager.class);
+        when(transactions.getTransaction(any())).thenAnswer(i->new org.springframework.transaction.support.SimpleTransactionStatus());
+        ReflectionTestUtils.setField(manager,"privateResultTransactionManager",transactions);
         ReflectionTestUtils.setField(manager, "indicatorsMetadataRepo", metadata);
         ReflectionTestUtils.setField(manager, "indicatorsSpatialUnitsRepo", joins);
         manager.spatialUnitsMetadataRepo = spatial;

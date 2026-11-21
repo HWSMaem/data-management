@@ -77,6 +77,16 @@ public class IndicatorDatabaseHandler {
 	}
 	
 	public static String createIndicatorValueTable(List<IndicatorPOSTInputTypeIndicatorValues> indicatorValues, IndicatorValueTypeEnum valueType) throws IOException, ApiException {
+        return createIndicatorValueTable(indicatorValues,valueType,false);
+    }
+
+    /** A fresh private namespace cannot reuse a legacy OGC view's numeric name.
+     * The server chooses this identity, never a request table/layer parameter. */
+    public static String createPrivateIndicatorValueTable(List<IndicatorPOSTInputTypeIndicatorValues> indicatorValues, IndicatorValueTypeEnum valueType) throws IOException, ApiException {
+        return createIndicatorValueTable(indicatorValues,valueType,true);
+    }
+
+    private static String createIndicatorValueTable(List<IndicatorPOSTInputTypeIndicatorValues> indicatorValues, IndicatorValueTypeEnum valueType,boolean privateTarget) throws IOException, ApiException {
 
 		DataStore postGisStore = DatabaseHelperUtil.getPostGisDataStore();
 		
@@ -104,6 +114,15 @@ public class IndicatorDatabaseHandler {
 
 		//TODO check for indicator value type
 		SimpleFeatureType featureType = createSimpleFeatureTypeForIndicators(postGisStore, availableDatesForIndicator, valueType);
+        if(privateTarget) {
+            SimpleFeatureTypeBuilder privateType=new SimpleFeatureTypeBuilder();privateType.init(featureType);
+            var identity=java.util.UUID.randomUUID();
+            byte[] identityBytes=java.nio.ByteBuffer.allocate(16).putLong(identity.getMostSignificantBits()).putLong(identity.getLeastSignificantBits()).array();
+            // 31 characters including suffix, within gt_pk_metadata's existing
+            // varchar(32). Base64url retains the complete server UUID identity.
+            privateType.setName("P_"+java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(identityBytes)+"_VALUES");
+            featureType=privateType.buildFeatureType();
+        }
 
 		SimpleFeatureBuilder builder = new SimpleFeatureBuilder(featureType);
 
@@ -287,7 +306,8 @@ public class IndicatorDatabaseHandler {
 	}
 
 	public static String getViewTableNameFromValueTableName(String indicatorValueTableName) {
-		return indicatorValueTableName.split(VALUE_SUFFIX)[0] + VIEW_SUFFIX;
+        if(!indicatorValueTableName.endsWith(VALUE_SUFFIX))throw new IllegalArgumentException("Invalid indicator value table suffix");
+        return indicatorValueTableName.substring(0,indicatorValueTableName.length()-VALUE_SUFFIX.length())+VIEW_SUFFIX;
 	}
 
 	private static void persistIndicator(DataStore postGisStore, SimpleFeatureType featureType,
@@ -663,7 +683,8 @@ public class IndicatorDatabaseHandler {
 	}
 
 	private static String getValueTableNameFromViewTableName(String indicatorDbViewName) {
-		return indicatorDbViewName.split(VIEW_SUFFIX)[0] + VALUE_SUFFIX;
+        if(!indicatorDbViewName.endsWith(VIEW_SUFFIX))throw new IllegalArgumentException("Invalid indicator view suffix");
+        return indicatorDbViewName.substring(0,indicatorDbViewName.length()-VIEW_SUFFIX.length())+VALUE_SUFFIX;
 	}
 
 	private static List<String> identifyNewProperties(SimpleFeatureType schema,

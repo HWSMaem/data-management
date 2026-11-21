@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.MANDATORY)
 public class SpatialAccessTargetGuard {
     private final SpatialAccessLocks locks;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
     private final SpatialAccessGrantRepository grants;
     public SpatialAccessTargetGuard(SpatialAccessLocks locks, SpatialAccessGrantRepository grants) {
         this.locks = locks;
@@ -16,6 +18,8 @@ public class SpatialAccessTargetGuard {
     public void assertDeletable(String spatialUnitId) {
         locks.acquireGlobal();
         locks.lockTargetRow(spatialUnitId);
-        if (grants.existsBySpatialUnitId(spatialUnitId)) throw SpatialAccessGrantException.targetHasGrants();
+        try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
+            if (grants.existsBySpatialUnitId(spatialUnitId)) throw SpatialAccessGrantException.targetHasGrants();
+        }
     }
 }

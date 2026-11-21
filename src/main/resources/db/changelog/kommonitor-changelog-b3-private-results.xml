@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="kommonitor" id="b3-private-results-1" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE indicatorspatialunits ADD CONSTRAINT b3_private_join_identity UNIQUE(entryid,indicatormetadataid,spatialunitid);
+CREATE TABLE b3_private_result_guard (
+    indicator_id VARCHAR(255) NOT NULL REFERENCES metadataindicators(datasetid) ON DELETE RESTRICT,
+    spatial_unit_id VARCHAR(255) NOT NULL REFERENCES metadataspatialunits(datasetid) ON DELETE RESTRICT,
+    join_entry_id VARCHAR(255) UNIQUE REFERENCES indicatorspatialunits(entryid) ON DELETE RESTRICT,
+    policy VARCHAR(32) NOT NULL CHECK (policy = 'PRIVATE_SOURCE_BOUND'),
+    state VARCHAR(16) NOT NULL CHECK (state IN ('BLOCKED','ACTIVE','FAILED')),
+    generation BIGINT NOT NULL CHECK (generation >= 1),
+    active_revision UUID,
+    pending_write_id UUID,
+    pending_revision UUID,
+    updated_at TIMESTAMPTZ NOT NULL,
+    error_code VARCHAR(64),
+    PRIMARY KEY (indicator_id, spatial_unit_id),
+    CONSTRAINT b3_private_join_target_fk FOREIGN KEY(join_entry_id,indicator_id,spatial_unit_id)
+        REFERENCES indicatorspatialunits(entryid,indicatormetadataid,spatialunitid) ON DELETE RESTRICT,
+    CONSTRAINT b3_private_guard_state CHECK (
+       (state = 'ACTIVE' AND join_entry_id IS NOT NULL AND active_revision IS NOT NULL
+        AND pending_write_id IS NULL AND pending_revision IS NULL)
+       OR (state = 'BLOCKED' AND active_revision IS NULL AND pending_write_id IS NOT NULL AND pending_revision IS NOT NULL)
+       OR (state = 'FAILED' AND active_revision IS NULL))
+);
+CREATE TABLE b3_private_result_revision (
+    id UUID PRIMARY KEY,
+    indicator_id VARCHAR(255) NOT NULL,
+    spatial_unit_id VARCHAR(255) NOT NULL,
+    generation BIGINT NOT NULL CHECK (generation >= 1),
+    producer_id VARCHAR(255) NOT NULL,
+    actor_subject VARCHAR(255) NOT NULL,
+    execution_id VARCHAR(255) NOT NULL,
+    execution_type VARCHAR(16) NOT NULL CHECK (execution_type IN ('PERSONAL','TECHNICAL')),
+    write_id UUID NOT NULL,
+    request_digest CHAR(64) NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
+    manifest JSONB NOT NULL CHECK (jsonb_typeof(manifest) = 'object' AND COALESCE(manifest->>'version' = '1',false)),
+    manifest_digest CHAR(64) NOT NULL CHECK (manifest_digest ~ '^[0-9a-f]{64}$'),
+    created_at TIMESTAMPTZ NOT NULL,
+    FOREIGN KEY (indicator_id,spatial_unit_id) REFERENCES b3_private_result_guard(indicator_id,spatial_unit_id) ON DELETE RESTRICT,
+    UNIQUE (indicator_id,spatial_unit_id,generation),
+    UNIQUE (producer_id,write_id),
+    UNIQUE (id,indicator_id,spatial_unit_id,generation)
+);
+ALTER TABLE b3_private_result_guard ADD CONSTRAINT b3_private_active_revision_fk
+    FOREIGN KEY (active_revision,indicator_id,spatial_unit_id,generation)
+    REFERENCES b3_private_result_revision(id,indicator_id,spatial_unit_id,generation)
+    DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE b3_private_result_guard ADD CONSTRAINT b3_private_pending_revision_fk
+    FOREIGN KEY (pending_revision,indicator_id,spatial_unit_id,generation)
+    REFERENCES b3_private_result_revision(id,indicator_id,spatial_unit_id,generation)
+    DEFERRABLE INITIALLY DEFERRED;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM b3_private_result_guard) OR EXISTS (SELECT 1 FROM b3_private_result_revision) THEN
+        RAISE EXCEPTION 'Private result rollback requires empty guard and revision tables';
+    END IF;
+END $$;
+ALTER TABLE b3_private_result_guard DROP CONSTRAINT b3_private_active_revision_fk;
+ALTER TABLE b3_private_result_guard DROP CONSTRAINT b3_private_pending_revision_fk;
+DROP TABLE b3_private_result_revision;
+DROP TABLE b3_private_result_guard;
+ALTER TABLE indicatorspatialunits DROP CONSTRAINT b3_private_join_identity;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
