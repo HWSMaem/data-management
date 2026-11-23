@@ -12,8 +12,10 @@ import org.keycloak.admin.client.Keycloak;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.parameters.P;
@@ -22,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.sql.SQLException;
 import java.util.List;
 
 @Controller
@@ -157,6 +160,16 @@ public class OrganizationalUnitController extends BasePathController implements 
                 return new ResponseEntity<>(HttpStatus.INTERNAL_SERVER_ERROR);
             }
 
+        } catch (DataIntegrityViolationException e) {
+            // PostgreSQL foreign-key rejection after transaction rollback. Preserve other failures.
+            for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+                if (cause instanceof SQLException sql && "23503".equals(sql.getSQLState())) {
+                    return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+                            .body(new ErrorType().type("CONFLICT").label("Organizational unit deletion conflict")
+                                    .message("The organizational unit cannot be deleted while dependent resources or organizational units exist."));
+                }
+            }
+            return ApiUtils.createResponseEntityFromException(e);
         } catch (Exception e) {
             return ApiUtils.createResponseEntityFromException(e);
         }

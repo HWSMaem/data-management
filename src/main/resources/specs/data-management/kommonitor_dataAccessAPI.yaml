@@ -554,7 +554,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -1082,7 +1082,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -1194,7 +1194,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -1244,7 +1244,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -1773,7 +1773,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -1867,7 +1867,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -2460,7 +2460,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -2590,7 +2590,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -2856,6 +2856,9 @@ paths:
           content: {}
         "403":
           description: Forbidden
+          content: {}
+        "409":
+          description: Dependent resources or organizational units prevent deletion
           content: {}
       deprecated: false
       security:
@@ -4104,7 +4107,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -4374,7 +4377,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -4438,7 +4441,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -4485,7 +4488,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -4659,7 +4662,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -4717,7 +4720,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -4979,7 +4982,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -5055,7 +5058,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: binary
@@ -5747,7 +5750,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -7087,7 +7090,7 @@ paths:
         "200":
           description: OK
           content:
-            application/octed-stream:
+            application/octet-stream:
               schema:
                 type: string
                 format: byte
@@ -9020,11 +9023,13 @@ components:
           format: int64
           minimum: 1
           readOnly: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           description: Only for already visible marked joins. Current generation for expectedGeneration. Absence does not
             authorize legacy-join conversion.
         privateResultState:
           type: string
           readOnly: true
+          x-field-extra-annotation: '@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)'
           enum:
           - ACTIVE
           - BLOCKED

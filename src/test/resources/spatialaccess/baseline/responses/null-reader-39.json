@@ -1,7 +1,7 @@
 {
   "body" : {
     "label" : "de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundException",
-    "message" : "Tried to get spatialUnit features, but no dataset existes with datasetId SR1",
+    "message" : "The requested resource 'b3-circle' was not found.",
     "type" : "ResourceNotFoundException"
   },
   "contentDisposition" : null,

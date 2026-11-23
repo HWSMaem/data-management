@@ -357,7 +357,7 @@ public interface SpatialUnitsPublicApi {
         tags = { "spatial-units-public" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class))
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
@@ -371,7 +371,7 @@ public interface SpatialUnitsPublicApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = SpatialUnitsPublicApi.PATH_GET_PUBLIC_SPATIAL_UNITS_BY_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream" }
+        produces = { "application/octet-stream" }
     )
     ResponseEntity<byte[]> getPublicSpatialUnitsByIdAndYearAndMonth(
         @Parameter(name = "spatialUnitId", description = "the unique identifier of the spatial level", required = true, in = ParameterIn.PATH) @PathVariable("spatialUnitId") String spatialUnitId,

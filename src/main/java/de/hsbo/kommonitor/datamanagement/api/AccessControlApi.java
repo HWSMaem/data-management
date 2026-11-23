@@ -92,6 +92,7 @@ public interface AccessControlApi {
      *         or No Content (status code 204)
      *         or API key is missing or invalid (status code 401)
      *         or Forbidden (status code 403)
+     *         or Dependent resources or organizational units prevent deletion (status code 409)
      */
     @Operation(
         operationId = "deleteOrganizationalUnit",
@@ -102,7 +103,8 @@ public interface AccessControlApi {
             @ApiResponse(responseCode = "200", description = "OK"),
             @ApiResponse(responseCode = "204", description = "No Content"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
-            @ApiResponse(responseCode = "403", description = "Forbidden")
+            @ApiResponse(responseCode = "403", description = "Forbidden"),
+            @ApiResponse(responseCode = "409", description = "Dependent resources or organizational units prevent deletion")
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")

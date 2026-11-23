@@ -433,7 +433,7 @@ class SpatialAccessGrantCrudTest {
     }
 
     @ParameterizedTest @ValueSource(strings = {"permissions", "owner", "mandant"})
-    void actualGroupControllerReturns500AndRollsBackAllDatabaseEffects(String blocker) throws Exception {
+    void actualGroupControllerReturns409AndRollsBackAllDatabaseEffects(String blocker) throws Exception {
         String group = blocker.equals("permissions") ? "kommune_a" : "untergruppe";
         if (blocker.equals("owner")) sql("UPDATE metadatageoresources SET owner_organizationalunitid='untergruppe' WHERE datasetid='b3-geo-a'");
         if (blocker.equals("mandant")) sql("UPDATE organizationalunits SET mandant='untergruppe' WHERE organizationalunitid='weitere'");
@@ -442,8 +442,10 @@ class SpatialAccessGrantCrudTest {
         boolean beforeToken = inTx(() -> issuedToken.checkPermissions(spatialUnits.findByDatasetId("b3-circle"), PermissionLevelType.VIEWER));
         Map<String, Long> before = rightsSnapshot();
         var response = groupController().deleteOrganizationalUnit(group);
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertInstanceOf(ErrorType.class, response.getBody());
+        assertEquals("The organizational unit cannot be deleted while dependent resources or organizational units exist.",
+                ((ErrorType) response.getBody()).getMessage());
         assertEquals(before, rightsSnapshot());
         assertEquals(1, count("b3_spatial_access_grant"));
         assertEquals(1, count("b3_spatial_access_grant_feature"));

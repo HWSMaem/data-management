@@ -301,7 +301,7 @@ public interface GeoresourcesApi {
         tags = { "georesources" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
             })
         },
         security = {
@@ -311,7 +311,7 @@ public interface GeoresourcesApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = GeoresourcesApi.PATH_EXPORT_ALL_GEORESOURCE_FEATURES_BY_ID,
-        produces = { "application/octed-stream" }
+        produces = { "application/octet-stream" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportAllGeoresourceFeaturesById(
         @Parameter(name = "georesourceId", description = "unique identifier of the selected georesource dataset", required = true, in = ParameterIn.PATH) @PathVariable("georesourceId") String georesourceId,
@@ -338,7 +338,7 @@ public interface GeoresourcesApi {
         tags = { "georesources" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
             })
         },
         security = {
@@ -348,7 +348,7 @@ public interface GeoresourcesApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = GeoresourcesApi.PATH_EXPORT_GEORESOURCE_BY_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream" }
+        produces = { "application/octet-stream" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportGeoresourceByIdAndYearAndMonth(
         @Parameter(name = "georesourceId", description = "unique identifier of the selected georesource dataset", required = true, in = ParameterIn.PATH) @PathVariable("georesourceId") String georesourceId,
@@ -554,7 +554,7 @@ public interface GeoresourcesApi {
         tags = { "georesources" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class))
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
@@ -568,7 +568,7 @@ public interface GeoresourcesApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = GeoresourcesApi.PATH_GET_GEORESOURCE_BY_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream" }
+        produces = { "application/octet-stream" }
     )
     ResponseEntity<byte[]> getGeoresourceByIdAndYearAndMonth(
         @Parameter(name = "georesourceId", description = "identifier of the geo-resource dataset", required = true, in = ParameterIn.PATH) @PathVariable("georesourceId") String georesourceId,
@@ -601,7 +601,7 @@ public interface GeoresourcesApi {
         tags = { "georesources" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class))
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
@@ -615,7 +615,7 @@ public interface GeoresourcesApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = GeoresourcesApi.PATH_GET_GEORESOURCE_BY_ID_AND_YEAR_AND_MONTH_WITHOUT_GEOMETRY,
-        produces = { "application/octed-stream" }
+        produces = { "application/octet-stream" }
     )
     ResponseEntity<byte[]> getGeoresourceByIdAndYearAndMonthWithoutGeometry(
         @Parameter(name = "georesourceId", description = "georesourceId", required = true, in = ParameterIn.PATH) @PathVariable("georesourceId") String georesourceId,

@@ -172,9 +172,10 @@ public class SpatialUnitsPublicController extends BasePathController implements 
         }
     }
     
+	@Override
 	public ResponseEntity<byte[]> getPublicSingleSpatialUnitFeatureById(
-            String spatialUnitId,
 			String featureId,
+            String spatialUnitId,
 			String simplifyGeometries) {
 		logger.debug(
 				"Received request to get public single spatial unit feature records for datasetId '{}' and featureId '{}'",
@@ -198,10 +199,11 @@ public class SpatialUnitsPublicController extends BasePathController implements 
 		}
 	}
 
+	@Override
 	public ResponseEntity<byte[]> getPublicSingleSpatialUnitFeatureRecordById(
-			String spatialUnitId,
 			String featureId,
 			String featureRecordId,
+			String spatialUnitId,
 			String simplifyGeometries) {
 		logger.debug(
 				"Received request to get public single georesource feature record for datasetId '{}' and featureId '{}' and recordId '{}'",

@@ -145,9 +145,7 @@ class EndpointBaselineTest {
                         }
                         Object actual = response(route);
                         if (flag.equals("true") && actor.equals("reader")) {
-                            // Existing public spatial-unit controller/interface parameter mismatch.
-                            int expected = Set.of(37, 39).contains(routes.indexOf(route)) ? 404 : 200;
-                            assertEquals(expected, ((Map<?,?>) actual).get("status"), JSON.writeValueAsString(actual));
+                            assertEquals(200, ((Map<?,?>) actual).get("status"), JSON.writeValueAsString(actual));
                         }
                         String name = flag + "-" + actor + "-" + String.format("%02d", routes.indexOf(route)) + ".json";
                         Path reference = ROOT.resolve("responses").resolve(name);

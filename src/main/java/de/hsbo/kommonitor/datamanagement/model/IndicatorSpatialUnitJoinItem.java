@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.lang.Nullable;
+import org.openapitools.jackson.nullable.JsonNullable;
 import java.io.Serializable;
 import java.time.OffsetDateTime;
 import jakarta.validation.Valid;
@@ -43,6 +44,7 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
 
   private @Nullable Boolean isPublic;
 
+  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
   private @Nullable Long privateResultGeneration;
 
   /**
@@ -82,6 +84,7 @@ public class IndicatorSpatialUnitJoinItem implements Serializable {
     }
   }
 
+  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
   private @Nullable PrivateResultStateEnum privateResultState;
 
   public IndicatorSpatialUnitJoinItem() {

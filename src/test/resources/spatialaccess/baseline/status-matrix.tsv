@@ -36,9 +36,9 @@ index	category	method	path	rightsObject	true-reader	false-reader	null-reader	tru
 34	feature	GET	/management/spatial-units/{spatialUnitId}/{year}/{month}/{day}	Raumebene	200	200	200	200	403	403	200	403	403
 35	feature	GET	/management/public/spatial-units/{spatialUnitId}/{year}/{month}/{day}	Raumebene	200	404	500	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
 36	feature	GET	/management/spatial-units/{spatialUnitId}/singleFeature/{featureId}	Raumebene	200	200	200	200	403	403	200	403	403
-37	feature	GET	/management/public/spatial-units/{spatialUnitId}/singleFeature/{featureId}	Raumebene	404	404	404	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
+37	feature	GET	/management/public/spatial-units/{spatialUnitId}/singleFeature/{featureId}	Raumebene	200	404	404	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
 38	feature	GET	/management/spatial-units/{spatialUnitId}/singleFeature/{featureId}/singleFeatureRecord/{featureRecordId}	Raumebene	200	200	200	200	403	403	200	403	403
-39	feature	GET	/management/public/spatial-units/{spatialUnitId}/singleFeature/{featureId}/singleFeatureRecord/{featureRecordId}	Raumebene	404	404	404	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
+39	feature	GET	/management/public/spatial-units/{spatialUnitId}/singleFeature/{featureId}/singleFeatureRecord/{featureRecordId}	Raumebene	200	404	404	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
 40	supplement	GET	/management/indicators	Indikatormetadaten	200	200	200	200	200	200	200	200	200
 41	supplement	GET	/management/public/indicators	Indikatormetadaten	200	200	500	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable	not-applicable
 42	supplement	POST	/management/indicators/filter	Indikatormetadaten	200	200	200	200	200	200	200	200	200

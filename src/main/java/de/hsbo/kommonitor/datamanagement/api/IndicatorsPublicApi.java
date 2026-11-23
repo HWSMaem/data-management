@@ -59,11 +59,11 @@ public interface IndicatorsPublicApi {
         tags = { "indicators-public" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
             }),
             @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = PrivateResultError.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
@@ -74,7 +74,7 @@ public interface IndicatorsPublicApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsPublicApi.PATH_EXPORT_PUBLIC_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID,
-        produces = { "application/octed-stream", "application/json" }
+        produces = { "application/octet-stream", "application/json" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportPublicIndicatorBySpatialUnitIdAndId(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected public indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -104,11 +104,11 @@ public interface IndicatorsPublicApi {
         tags = { "indicators-public" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
             }),
             @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = PrivateResultError.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
@@ -119,7 +119,7 @@ public interface IndicatorsPublicApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsPublicApi.PATH_EXPORT_PUBLIC_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream", "application/json" }
+        produces = { "application/octet-stream", "application/json" }
     )
     ResponseEntity<org.springframework.core.io.Resource> exportPublicIndicatorBySpatialUnitIdAndIdAndYearAndMonth(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -242,14 +242,14 @@ public interface IndicatorsPublicApi {
         tags = { "indicators-public" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = byte[].class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
             @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = PrivateResultError.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
@@ -260,7 +260,7 @@ public interface IndicatorsPublicApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsPublicApi.PATH_GET_PUBLIC_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID,
-        produces = { "application/octed-stream", "application/json" }
+        produces = { "application/octet-stream", "application/json" }
     )
     ResponseEntity<byte[]> getPublicIndicatorBySpatialUnitIdAndId(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected public indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
@@ -293,14 +293,14 @@ public interface IndicatorsPublicApi {
         tags = { "indicators-public" },
         responses = {
             @ApiResponse(responseCode = "200", description = "OK", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = byte[].class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = byte[].class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = byte[].class))
             }),
             @ApiResponse(responseCode = "400", description = "Invalid status value"),
             @ApiResponse(responseCode = "401", description = "API key is missing or invalid"),
             @ApiResponse(responseCode = "403", description = "Forbidden"),
             @ApiResponse(responseCode = "404", description = "Resource not available. No source identifiers, payloads, token headers or database details.", content = {
-                @Content(mediaType = "application/octed-stream", schema = @Schema(implementation = PrivateResultError.class)),
+                @Content(mediaType = "application/octet-stream", schema = @Schema(implementation = PrivateResultError.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = PrivateResultError.class))
             })
         },
@@ -311,7 +311,7 @@ public interface IndicatorsPublicApi {
     @RequestMapping(
         method = RequestMethod.GET,
         value = IndicatorsPublicApi.PATH_GET_PUBLIC_INDICATOR_BY_SPATIAL_UNIT_ID_AND_ID_AND_YEAR_AND_MONTH,
-        produces = { "application/octed-stream", "application/json" }
+        produces = { "application/octet-stream", "application/json" }
     )
     ResponseEntity<byte[]> getPublicIndicatorBySpatialUnitIdAndIdAndYearAndMonth(
         @Parameter(name = "indicatorId", description = "unique identifier of the selected public indicator dataset", required = true, in = ParameterIn.PATH) @PathVariable("indicatorId") String indicatorId,
