@@ -34,6 +34,8 @@ public final class PostgisFixture implements AutoCloseable {
                 .withDatabaseName("b3_fixture")
                 .withUsername("b3_fixture")
                 .withPassword("synthetic-test-only")
+                .withCreateContainerCmdModifier(command -> command.getHostConfig()
+                        .withMemory(512L*1024*1024).withNanoCPUs(1_000_000_000L))
                 .withImagePullPolicy(image -> false)
                 .withStartupTimeout(Duration.ofSeconds(110))
                 .withStartupAttempts(1)
