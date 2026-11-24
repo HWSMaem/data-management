@@ -90,15 +90,8 @@ public class GeoserverManager implements OGCWebServiceManager {
             var reader = initializeGeoserverRestManager().getReader();
             var store = reader.getDatastore(workspace, storeName);
             if (store == null || !store.isEnabled()) return null;
-            var binding = store.getConnectionParameters();
-            if (!KommonitorHttpStoreEncoder.TYPE.equals(binding.get("dbtype"))
-                    || !layer.equals(binding.get("typeName"))
-                    || !resource.resourceType().name().equals(binding.get("resourceType"))
-                    || !resource.resourceId().equals(binding.get("resourceId"))
-                    || !java.util.Objects.equals(resource.spatialUnitId(), binding.get("spatialUnitId"))
-                    || !Boolean.toString(resource.publicResource()).equals(binding.get("publicResource"))
-                    || !env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL)
-                            .replaceAll("/+$", "").equals(binding.get("baseUrl"))) return null;
+            if (!LogicalOgcPublisher.matchesBinding(store.getConnectionParameters(),
+                    env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL), layer, resource)) return null;
             var catalogLayer = reader.getLayer(workspace, layer);
             if (catalogLayer == null || !catalogLayer.getEnabled()) return null;
             var feature = reader.getFeatureType(catalogLayer);
@@ -110,6 +103,24 @@ public class GeoserverManager implements OGCWebServiceManager {
             logger.debug("Verified OGC catalog metadata unavailable", unavailable);
             return null;
         }
+    }
+
+    @Override
+    public synchronized boolean verifyPrivateResultRemoval(String view, String indicatorId, String spatialUnitId) throws Exception {
+        if (!logicalPublicationEnabled()) throw new java.io.IOException("Private OGC catalog is not configured");
+        return LogicalOgcPublisher.verifyPrivateRemoval(initializeGeoserverRestManager().getReader(),
+                env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL),
+                env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE), view,
+                new LogicalOgcResource(ResourceTypeEnum.INDICATOR, indicatorId, spatialUnitId, false));
+    }
+
+    @Override
+    public synchronized void removeVerifiedPrivateResult(String view, String indicatorId, String spatialUnitId) throws Exception {
+        if (!logicalPublicationEnabled()) throw new java.io.IOException("Private OGC catalog is not configured");
+        LogicalOgcPublisher.removePrivate(initializeGeoserverRestManager(),
+                env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL),
+                env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE), view,
+                new LogicalOgcResource(ResourceTypeEnum.INDICATOR, indicatorId, spatialUnitId, false));
     }
 
     @Override

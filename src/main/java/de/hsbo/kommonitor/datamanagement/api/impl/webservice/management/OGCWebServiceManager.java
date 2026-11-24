@@ -71,6 +71,17 @@ public interface OGCWebServiceManager {
 	 */
 	public boolean unpublishDbLayer(String dbTableName, ResourceTypeEnum resourceType) throws Exception;
 
+    /** True for the verified private HTTP adapter, false for verified absence.
+     * Direct database layers, conflicts and unavailable inventory must throw. */
+    default boolean verifyPrivateResultRemoval(String view,String indicatorId,String spatialUnitId) throws Exception {
+        throw new UnsupportedOperationException("Private-result catalog verification unavailable");
+    }
+
+    /** After the database commit, remove only the adapter with that same identity. */
+    default void removeVerifiedPrivateResult(String view,String indicatorId,String spatialUnitId) throws Exception {
+        throw new UnsupportedOperationException("Private-result catalog removal unavailable");
+    }
+
 	/**
 	 * Claim the URL of the WMS associated to the spatial dataset.
 	 * 

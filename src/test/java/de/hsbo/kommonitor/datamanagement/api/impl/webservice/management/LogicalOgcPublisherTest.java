@@ -134,6 +134,63 @@ class LogicalOgcPublisherTest {
         verifyNoInteractions(fixture.reader,fixture.publisher,fixture.stores);
     }
 
+    @Test void guardedRemovalRechecksIdentityAndRemovesLayerFeatureAndStoreWithoutRecursion() throws Exception {
+        var fixture = new Catalog();
+        fixture.publish();
+        var featurePresent = removalInventory(fixture);
+        doAnswer(call -> {
+            featurePresent.set(false);
+            return true;
+        }).when(fixture.publisher).unpublishFeatureType("kommonitor", STORE, LAYER);
+        when(fixture.publisher.removeDatastore("kommonitor", STORE, false)).thenAnswer(call -> {
+            fixture.parameters = null;
+            return true;
+        });
+        assertTrue(LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+        clearInvocations(fixture.publisher);
+        LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator());
+        var order = inOrder(fixture.publisher);
+        order.verify(fixture.publisher).removeLayer("kommonitor", LAYER);
+        order.verify(fixture.publisher).unpublishFeatureType("kommonitor", STORE, LAYER);
+        order.verify(fixture.publisher).removeDatastore("kommonitor", STORE, false);
+        assertFalse(LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+        clearInvocations(fixture.publisher);
+        LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator());
+        verifyNoInteractions(fixture.publisher);
+    }
+
+    @Test void privateRemovalDoesNotTouchUnknownOrDirectCatalogObjects() throws Exception {
+        var fixture = new Catalog();
+        fixture.publish();
+        removalInventory(fixture);
+        clearInvocations(fixture.publisher);
+        fixture.parameters.put("resourceId", "foreign");
+        assertThrows(java.io.IOException.class,
+                () -> LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
+        fixture.parameters = null; // same published name in a direct or unknown store
+        assertThrows(java.io.IOException.class,
+                () -> LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
+        when(fixture.reader.getLayers()).thenReturn(null);
+        assertThrows(java.io.IOException.class,
+                () -> LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+        verifyNoInteractions(fixture.publisher);
+    }
+
+    private java.util.concurrent.atomic.AtomicBoolean removalInventory(Catalog fixture) {
+        var featurePresent = new java.util.concurrent.atomic.AtomicBoolean(fixture.layerPresent);
+        var stores = mock(RESTDataStoreList.class);
+        var layers = mock(RESTLayerList.class);
+        var features = mock(RESTFeatureTypeList.class);
+        when(stores.getNames()).thenAnswer(call -> fixture.parameters == null ? List.of() : List.of(STORE));
+        when(layers.getNames()).thenAnswer(call -> fixture.layerPresent ? List.of("kommonitor:" + LAYER) : List.of());
+        when(features.getNames()).thenAnswer(call -> featurePresent.get() ? List.of(LAYER) : List.of());
+        when(fixture.reader.getDatastores("kommonitor")).thenReturn(stores);
+        when(fixture.reader.getLayers()).thenReturn(layers);
+        when(fixture.reader.getFeatureTypes("kommonitor")).thenReturn(features);
+        when(fixture.reader.existsFeatureType("kommonitor", STORE, LAYER)).thenAnswer(call -> featurePresent.get());
+        return featurePresent;
+    }
+
     @Test void realManagerSerializesHttpStoreAndNativeLayerThroughExistingRestClient() throws Exception {
         var requests = new ArrayList<String>();
         var bodies = new ArrayList<String>();

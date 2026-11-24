@@ -146,6 +146,7 @@ class PrivateResultCrashRecoveryTest {
     private JsonNode command(PrivateResultHarness h,ObjectNode header,JsonNode body) throws IOException {
         var command=new PrivateResultMaintenanceCommand((IndicatorsManager)h.beans.get(IndicatorsManager.class),
                 (PrivateResultWriteCoordinator)h.beans.get(PrivateResultWriteCoordinator.class),
+                org.mockito.Mockito.mock(PrivateResultDeletion.class),
                 (javax.sql.DataSource)h.beans.get(javax.sql.DataSource.class),
                 (org.springframework.core.env.Environment)h.beans.get(org.springframework.core.env.Environment.class));
         var bytes=new ByteArrayOutputStream();

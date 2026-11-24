@@ -1,5 +1,6 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.webservice.management;
 
+import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import it.geosolutions.geoserver.rest.GeoServerRESTManager;
 import it.geosolutions.geoserver.rest.GeoServerRESTPublisher;
 import it.geosolutions.geoserver.rest.GeoServerRESTReader;
@@ -10,6 +11,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.geotools.api.feature.simple.SimpleFeatureType;
 import org.geotools.data.DataUtilities;
 import org.geotools.referencing.CRS;
@@ -22,6 +24,74 @@ final class LogicalOgcPublisher {
 
     static String storeName(String layer) {
         return "kommonitor_http_" + LogicalOgcResource.requireSegment(layer);
+    }
+
+    static boolean matchesBinding(Map<String,String> binding, String base, String layer, LogicalOgcResource resource) {
+        return KommonitorHttpStoreEncoder.TYPE.equals(binding.get("dbtype"))
+                && layer.equals(binding.get("typeName"))
+                && resource.resourceType().name().equals(binding.get("resourceType"))
+                && resource.resourceId().equals(binding.get("resourceId"))
+                && Objects.equals(resource.spatialUnitId(), binding.get("spatialUnitId"))
+                && Boolean.toString(resource.publicResource()).equals(binding.get("publicResource"))
+                && base.replaceAll("/+$", "").equals(binding.get("baseUrl"));
+    }
+
+    private record Removal(String storeName, boolean layer, boolean feature) {}
+
+    static boolean verifyPrivateRemoval(GeoServerRESTReader reader, String base, String workspace, String view,
+            LogicalOgcResource resource) throws IOException {
+        return inspectPrivateRemoval(reader, base, workspace, view, resource) != null;
+    }
+
+    static void removePrivate(GeoServerRESTManager manager, String base, String workspace, String view,
+            LogicalOgcResource resource) throws IOException {
+        var reader = manager.getReader();
+        var removal = inspectPrivateRemoval(reader, base, workspace, view, resource);
+        if (removal == null) return;
+        var publisher = manager.getPublisher();
+        if (removal.layer()) require(publisher.removeLayer(workspace, view), "Private layer removal failed");
+        if (removal.feature() && reader.existsFeatureType(workspace, removal.storeName(), view))
+            require(publisher.unpublishFeatureType(workspace, removal.storeName(), view), "Private feature type removal failed");
+        require(publisher.removeDatastore(workspace, removal.storeName(), false), "Private datastore removal failed");
+        require(inspectPrivateRemoval(reader, base, workspace, view, resource) == null,
+                "Private publication remains after removal");
+    }
+
+    private static Removal inspectPrivateRemoval(GeoServerRESTReader reader, String base, String workspace, String view,
+            LogicalOgcResource resource) throws IOException {
+        LogicalOgcResource.requireSegment(workspace);
+        require(resource.resourceType() == ResourceTypeEnum.INDICATOR
+                && !resource.publicResource(), "Private indicator binding required");
+        String storeName = storeName(view);
+        require(reader.existGeoserver() && reader.existsWorkspace(workspace), "OGC catalog unavailable");
+        var stores = reader.getDatastores(workspace);
+        var layers = reader.getLayers();
+        var features = reader.getFeatureTypes(workspace);
+        require(stores != null && layers != null && features != null, "OGC catalog inventory unavailable");
+
+        var store = reader.getDatastore(workspace, storeName);
+        var layer = reader.getLayer(workspace, view);
+        boolean featureListed = features.getNames().contains(view) || features.getNames().contains(workspace + ":" + view);
+        boolean layerListed = layers.getNames().contains(view) || layers.getNames().contains(workspace + ":" + view);
+        require(stores.getNames().contains(storeName) == (store != null) && layerListed == (layer != null),
+                "Inconsistent OGC catalog inventory");
+        if (store == null) {
+            require(layer == null && !featureListed, "Unbound private-result publication");
+            return null;
+        }
+
+        var namespace = reader.getNamespace(workspace);
+        var binding = store.getConnectionParameters();
+        require(namespace != null && namespace.getURI() != null && namespace.getURI().toString().equals(binding.get("namespace"))
+                && matchesBinding(binding, base, view, resource), "Conflicting private datastore binding");
+        boolean feature = reader.existsFeatureType(workspace, storeName, view);
+        require(feature == featureListed, "Conflicting private feature type binding");
+        if (layer != null) {
+            var nativeFeature = reader.getFeatureType(layer);
+            require(feature && nativeFeature != null && storeName.equals(nativeFeature.getStoreName())
+                    && view.equals(nativeFeature.getNativeName()), "Conflicting private layer binding");
+        }
+        return new Removal(storeName, layer != null, feature);
     }
 
     static Map<String, String> parameters(String base, String namespace, String layer,

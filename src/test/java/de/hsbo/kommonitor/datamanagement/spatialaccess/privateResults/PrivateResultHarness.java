@@ -227,8 +227,12 @@ final class PrivateResultHarness implements AutoCloseable {
         return body;
     }
     org.springframework.test.web.servlet.MvcResult putPrivate(com.fasterxml.jackson.databind.JsonNode body) throws Exception {
+        return putPrivate(body,"N");
+    }
+
+    org.springframework.test.web.servlet.MvcResult putPrivate(com.fasterxml.jackson.databind.JsonNode body,String indicatorId) throws Exception {
         return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status->{
-            try{return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/management/indicators/N")
+            try{return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/management/indicators/"+indicatorId)
                 .contentType("application/json").header("Authorization","Bearer actor").header("X-Kommonitor-Producer-Authorization","Bearer producer").content(body.toString())).andReturn();}
             catch(Exception e){throw new IllegalStateException(e);}
         });
