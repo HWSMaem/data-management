@@ -53,6 +53,8 @@ final class PrivateResultHarness implements AutoCloseable {
     void start() throws Exception {
         String url=externalUrl;
         if(externalUrl==null) {
+          var container=(org.testcontainers.postgresql.PostgreSQLContainer)ReflectionTestUtils.getField(database,"container");
+          container.withCreateContainerCmdModifier(cmd->cmd.getHostConfig().withMemory(512L*1024*1024).withNanoCPUs(1_000_000_000L));
           database.start();
           database.migrate(PostgisFixture.ROOT_CHANGELOG);
           try (var connection = database.connection()) {

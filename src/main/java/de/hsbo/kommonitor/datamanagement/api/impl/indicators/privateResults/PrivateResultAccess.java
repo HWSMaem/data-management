@@ -194,23 +194,33 @@ public class PrivateResultAccess {
                 table=geo.getDbTableName();filter=SpatialAccessFilter.georesource(geo,provider,grants,units,date);
             } else throw PrivateResultWire.error(404);
             if("RESOURCE".equals(input.path("selector").path("type").asText()))continue;
-            // Actual GeoTools materialization applies existing spatial predicates, including
-            // linked-georesource record selection, before contribution membership checks.
-            String json;
-            if("INDICATOR".equals(type)) {
-                var store=DatabaseHelperUtil.getPostGisDataStore();
-                try {json=json(date==null?IndicatorDatabaseHandler.getIndicatorsFeatures(table,store,"original",filter)
-                        :IndicatorDatabaseHandler.getValidIndicatorFeatures(table,store,java.math.BigDecimal.valueOf(date.getYear()),java.math.BigDecimal.valueOf(date.getMonthValue()),java.math.BigDecimal.valueOf(date.getDayOfMonth()),"original",filter));}
-                finally {store.dispose();}
-            } else json=date==null?SpatialFeatureDatabaseHandler.getAllFeatures(table,"original",filter)
-                    :SpatialFeatureDatabaseHandler.getValidFeatures(java.sql.Date.valueOf(date),table,"original",filter);
-            JsonNode rows=PrivateResultWire.JSON.readTree(json).path("features");
-            for(JsonNode used:input.path("usedRecords")) {
-                if(++traversal.records>100000)throw PrivateResultWire.error(404);
-                boolean found=false;
-                for(JsonNode feature:rows)if(matchesRecord(used,feature,input,date)){found=true;break;}
-                if(!found)throw PrivateResultWire.error(404);
-            }
+            // Indicator views share a value fid across geometry intervals. Bind the
+            // original interval before the normal converters can de-duplicate that fid.
+            // Current spatial authorization remains part of every bound selection.
+            var store=DatabaseHelperUtil.getPostGisDataStore();
+            try {
+                var featureSource=store.getFeatureSource(table);
+                var ff=new org.geotools.filter.FilterFactoryImpl();
+                for(JsonNode used:input.path("usedRecords")) {
+                    if(++traversal.records>100000 || used.path("recordId").isNull() || used.path("validStartDate").isNull())throw PrivateResultWire.error(404);
+                    String record=used.path("recordId").asText();
+                    var identity=ff.and(ff.equals(ff.property("ID"),ff.literal(used.path("featureId").asText())),
+                            ff.equals(ff.property("validStartDate"),ff.literal(java.sql.Date.valueOf(used.path("validStartDate").asText()))));
+                    var recordFilter=FeatureFilter.records(Set.of(record.contains(".")?record:table+"."+record));
+                    var bound=new FeatureFilter(true,filter.featureIds(),ff.and(filter.predicate(),ff.and(identity,recordFilter.predicate())));
+                    // Count before conversion: an ambiguous origin is never evidence
+                    // merely because a collection happened to keep one duplicate fid.
+                    if(featureSource.getFeatures(bound.predicate()).size()!=1)throw PrivateResultWire.error(404);
+                    String json;
+                    if("INDICATOR".equals(type)) {
+                        json=json(date==null?IndicatorDatabaseHandler.getIndicatorsFeatures(table,store,"original",bound)
+                                :IndicatorDatabaseHandler.getValidIndicatorFeatures(table,store,java.math.BigDecimal.valueOf(date.getYear()),java.math.BigDecimal.valueOf(date.getMonthValue()),java.math.BigDecimal.valueOf(date.getDayOfMonth()),"original",bound));
+                    } else json=date==null?SpatialFeatureDatabaseHandler.getAllFeatures(table,"original",bound)
+                            :SpatialFeatureDatabaseHandler.getValidFeatures(java.sql.Date.valueOf(date),table,"original",bound);
+                    JsonNode rows=PrivateResultWire.JSON.readTree(json).path("features");
+                    if(rows.size()!=1 || !matchesRecord(used,rows.get(0),input,date))throw PrivateResultWire.error(404);
+                }
+            } finally {store.dispose();}
         }
     }
     private boolean matchesRecord(JsonNode used,JsonNode feature,JsonNode input,LocalDate date) {
@@ -220,6 +230,18 @@ public class PrivateResultAccess {
         if(actualRecord.isBlank()? !used.path("recordId").isNull() : used.path("recordId").isNull() || (!used.path("recordId").asText().equals(fid)&&!used.path("recordId").asText().equals(actualRecord)))return false;
         for(String property:List.of("validStartDate","validEndDate")) {
             JsonNode actual=p.path(property),claimed=used.path(property);
+            // The exact non-null start and pre-conversion uniqueness bind the
+            // original row even when its mutable end is closed later. A DATED
+            // read keeps its bound date; an UNDATED all-row read invents none.
+            if("validEndDate".equals(property)) {
+                LocalDate anchor=date!=null?date:used.path("geometryDate").isNull()?null:LocalDate.parse(used.path("geometryDate").asText());
+                if(!actual.isNull()&&!actual.isMissingNode()) {
+                    LocalDate end=LocalDate.parse(actual.asText());
+                    if(end.isBefore(LocalDate.parse(used.path("validStartDate").asText())) || (anchor!=null&&anchor.isAfter(end)))return false;
+                }
+                if(anchor!=null&&!claimed.isNull()&&anchor.isAfter(LocalDate.parse(claimed.asText())))return false;
+                continue;
+            }
             if(actual.isNull()||actual.isMissingNode()) {if(!claimed.isNull())return false;}
             else if(claimed.isNull()||!claimed.asText().equals(actual.asText()))return false;
         }
@@ -227,7 +249,7 @@ public class PrivateResultAccess {
         if(!used.path("geometryDate").isNull()) {
             LocalDate geometry=LocalDate.parse(used.path("geometryDate").asText());
             if(!used.path("validStartDate").isNull()&&geometry.isBefore(LocalDate.parse(used.path("validStartDate").asText())))return false;
-            if(!used.path("validEndDate").isNull()&&!geometry.isBefore(LocalDate.parse(used.path("validEndDate").asText())))return false;
+            if(!used.path("validEndDate").isNull()&&geometry.isAfter(LocalDate.parse(used.path("validEndDate").asText())))return false;
         }
         JsonNode parameters=input.path("selector").path("parameters");
         if(parameters.has("featureId")&&!id.equals(parameters.path("featureId").asText()))return false;
