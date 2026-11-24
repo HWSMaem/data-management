@@ -146,6 +146,15 @@ final class PrivateResultHarness implements AutoCloseable {
         authorization.setExpressionHandler(new CustomMethodSecurityExpressionHandler());
         var advice = org.springframework.security.authorization.method.AuthorizationManagerBeforeMethodInterceptor.preAuthorize(authorization);
         beans.put(IndicatorsManager.class,transactional(beans.get(IndicatorsManager.class)));
+        // Ordinary spatial writes now use the real existing durable maintenance and
+        // ordered Boundary proxies, rather than mocked write-only collaborators.
+        var spatialComponents=new PrivateResultLockOrderTest.Components(this);
+        spatialComponents.updater.retryPending();
+        beans.put(de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessLocks.class,spatialComponents.locks);
+        beans.put(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance.class,PrivateResultSpatialMaintenanceTest.maintenance(this));
+        wire(beans.get(SpatialUnitsManager.class));
+        ReflectionTestUtils.setField(beans.get(SpatialUnitsManager.class),"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("updater",spatialComponents.updater)).getBeanProvider(de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater.class));
+        beans.put(SpatialUnitsManager.class,transactional(beans.get(SpatialUnitsManager.class)));
         List<Object> controllers = new ArrayList<>();
         for (Class<?> c : List.of(IndicatorsController.class, IndicatorsPublicController.class,
                 GeoresourcesController.class, GeorecourcesPublicController.class,

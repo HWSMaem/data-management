@@ -87,10 +87,11 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
         previousZone = TimeZone.getDefault();
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         factory = new LocalContainerEntityManagerFactoryBean();
-        factory.setDataSource(new AbstractDataSource() {
+        var dataSource=new AbstractDataSource() {
             @Override public Connection getConnection() throws SQLException { return observed(database.connection()); }
             @Override public Connection getConnection(String user, String password) throws SQLException { return getConnection(); }
-        });
+        };
+        factory.setDataSource(dataSource);
         factory.setPackagesToScan("de.hsbo.kommonitor.datamanagement.api.impl");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "none",
@@ -102,6 +103,7 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
         var transactions = new JpaTransactionManager(emf);
         tx = new TransactionTemplate(transactions);
         beans.put(EntityManager.class, em);
+        beans.put(javax.sql.DataSource.class,dataSource);
         beans.put(org.springframework.transaction.PlatformTransactionManager.class, transactions);
         beans.put(AuthInfoProviderFactory.class, new AuthInfoProviderFactory() {
             @Override public AuthInfoProvider createAuthInfoProvider() {
@@ -124,16 +126,26 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactions);
         context.registerBean(jakarta.persistence.EntityManagerFactory.class, () -> emf);
         for (Class<?> type : List.of(SpatialAccessGrantRepository.class, SpatialUnitsMetadataRepository.class,
-                de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository.class)) {
+                de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository.class,
+                de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.IndicatorSpatialUnitsRepository.class,
+                de.hsbo.kommonitor.datamanagement.api.impl.scripts.ScriptMetadataRepository.class)) {
             register(type, dependency(type));
         }
         context.getBeanFactory().registerSingleton("organizations", beans.get(OrganizationalUnitManager.class));
+        context.getBeanFactory().registerSingleton("dataSource",dataSource);
+        context.getBeanFactory().registerSingleton("privateWire",new de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire(new MockHttpServletRequest()));
         context.register(SpatialAccessLocks.class, BoundaryAssignmentService.class, SpatialAccessGrantManager.class,
-                BoundaryAssignmentTransactions.class, BoundaryAssignmentUpdater.class, SpatialAccessTargetGuard.class);
+                BoundaryAssignmentTransactions.class, BoundaryAssignmentUpdater.class, SpatialAccessTargetGuard.class,
+                de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class,
+                de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultTransactions.class,
+                de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance.class);
         context.refresh();
         manager = context.getBean(SpatialAccessGrantManager.class);
         updater = context.getBean(BoundaryAssignmentUpdater.class);
         beans.put(SpatialAccessTargetGuard.class, context.getBean(SpatialAccessTargetGuard.class));
+        beans.put(SpatialAccessLocks.class,context.getBean(SpatialAccessLocks.class));
+        beans.put(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class,context.getBean(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class));
+        beans.put(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance.class,context.getBean(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance.class));
         beans.put(org.springframework.beans.factory.ObjectProvider.class, context.getBeanProvider(BoundaryAssignmentUpdater.class));
         configureFeatureDatabase();
         beans.put(TokenParserFactory.class, new TokenParserFactory());

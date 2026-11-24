@@ -33,6 +33,8 @@ abstract class BoundarySuiteSupport {
         if (system == null) {
             system = BoundaryHarness.class.cast(Class.forName(adapter).getConstructor().newInstance());
             database = new PostgisFixture();
+            var container=(org.testcontainers.postgresql.PostgreSQLContainer)org.springframework.test.util.ReflectionTestUtils.getField(database,"container");
+            container.withCreateContainerCmdModifier(cmd->cmd.getHostConfig().withMemory(512L*1024*1024).withNanoCPUs(1_000_000_000L));
             database.start();
             database.migrate(PostgisFixture.ROOT_CHANGELOG);
             try (var c = database.connection()) { BoundaryFixture.install(c); }

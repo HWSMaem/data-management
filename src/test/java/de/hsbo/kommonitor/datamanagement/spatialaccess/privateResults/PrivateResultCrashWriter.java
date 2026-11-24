@@ -14,6 +14,30 @@ public class PrivateResultCrashWriter {
     public static void main(String[] args) throws Exception {
         try(var h=new PrivateResultHarness(args[0])) {
             h.start();h.writerPrincipal();
+            if(args[1].startsWith("geometry-")) {
+                var units=PrivateResultGeometryIntegrationTest.manager(h);
+                var components=new PrivateResultLockOrderTest.Components(h);
+                var service=(PrivateResultSpatialMaintenance)h.beans.get(PrivateResultSpatialMaintenance.class);
+                var maintenanceProxy=new ProxyFactory(service);maintenanceProxy.setProxyTargetClass(true);
+                maintenanceProxy.addAdvice((MethodInterceptor)call->{
+                    var result=call.proceed();
+                    if("prepare".equals(call.getMethod().getName())&&"geometry-before-write".equals(args[1]))Runtime.getRuntime().halt(45);
+                    return result;
+                });
+                ReflectionTestUtils.setField(units,"spatialMaintenance",maintenanceProxy.getProxy());
+                var ogc=org.mockito.Mockito.mock(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager.class);
+                org.mockito.Mockito.when(ogc.publishDbLayerAsOgcService(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(call->{
+                    if("geometry-after-write".equals(args[1]))Runtime.getRuntime().halt(46);return false;
+                });
+                ReflectionTestUtils.setField(units,"ogcServiceManager",ogc);
+                var updater=new de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater(components.boundary) {
+                    @Override public synchronized void updateFor(String level) { super.updateFor(level);if("geometry-before-rebind".equals(args[1]))Runtime.getRuntime().halt(47); }
+                };
+                ReflectionTestUtils.setField(units,"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(java.util.Map.of("updater",updater)).getBeanProvider(de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater.class));
+                String geometry=PrivateResultGeometryIntegrationTest.geometry(h,"b3_circle_features","SR1");
+                units.updateFeatureRecordByRecordId(PrivateResultGeometryIntegrationTest.record("SR1","geometry-crash",geometry),"b3-circle","SR1","b3_circle_features.1");
+                throw new AssertionError("Geometry crash point not reached");
+            }
             if(args[1].startsWith("maintenance-")) {
                 var service=PrivateResultSpatialMaintenanceTest.maintenance(h);
                 new org.springframework.transaction.support.TransactionTemplate(h.transactions).executeWithoutResult(status->{

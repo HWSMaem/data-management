@@ -49,9 +49,17 @@ public class PrivateResultSpatialMaintenance {
         private final Map<UUID,GrantBinding> references;
         private volatile boolean spatialCommitted;
         private boolean leaseIntact;
+        private TransactionSynchronization preparation;
+        private de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater.Registration boundary;
         private Ticket(String spatial,List<Binding> bindings,Map<UUID,GrantBinding> references){this.spatial=spatial;this.bindings=List.copyOf(bindings);this.references=Map.copyOf(references);}
         public UUID id(){return id;}
         public List<PrivateResultTransactions.MaintenanceTarget> targets(){return bindings.stream().map(Binding::target).toList();}
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void rejectUnrecoverableChange(String spatial,AuthInfoProvider actor) {
+        access.requireWriteLock();
+        if(!access.maintenanceSelection(spatial,actor).targets().isEmpty())throw PrivateResultWire.error(409);
     }
 
     @Transactional(propagation=Propagation.MANDATORY)
@@ -65,10 +73,11 @@ public class PrivateResultSpatialMaintenance {
             for(UUID id:selection.referenceGrants())references.put(id,grantBinding(grants.findById(id).orElseThrow(()->PrivateResultWire.error(409)),false));
             var ticket=new Ticket(spatial,bindings,references);
             lease.verify();transitions.prepareMaintenance(ticket.targets(),ticket.id);
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+            ticket.preparation=new TransactionSynchronization(){
                 @Override public int getOrder(){return PrivateResultAccess.COMPLETION_RELEASE_ORDER-1;}
                 @Override public void afterCompletion(int status){try{access.requireWriteLock();ticket.leaseIntact=true;}catch(Exception ignored){ticket.leaseIntact=false;}}
-            });
+            };
+            TransactionSynchronizationManager.registerSynchronization(ticket.preparation);
             // A method return is not a commit. Rollback or caller death leaves the
             // durable ticket closed and never satisfies completion's success gate.
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
@@ -82,12 +91,32 @@ public class PrivateResultSpatialMaintenance {
     /** No ambient transaction may still own the old layer or lease. This explicit
      * precondition also rejects accidental calls from beforeCommit or a suspended scope. */
     public void complete(Ticket ticket,AuthInfoProvider actor) {
+        if(ticket.boundary!=null)throw PrivateResultWire.error(409);
+        completeVerified(ticket,actor,()->{});
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void bindBoundary(Ticket ticket,de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater.Registration boundary) {
+        if(ticket.boundary!=null||ticket.preparation==null||!TransactionSynchronizationManager.getSynchronizations().contains(ticket.preparation))throw PrivateResultWire.error(409);
+        boundary.requireRegisteredCurrent(ticket.spatial);
+        ticket.boundary=boundary;
+    }
+
+    /** The write protocol requires an observed callback. It is verified under the same newly acquired grant and private-result locks. */
+    public void completeAfterBoundary(Ticket ticket,AuthInfoProvider actor,de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.BoundaryAssignmentUpdater.Registration boundary) {
+        Objects.requireNonNull(boundary);
+        if(ticket.boundary!=boundary)throw PrivateResultWire.error(409);
+        completeVerified(ticket,actor,()->boundary.requireSuccessfulCurrent(ticket.spatial));
+    }
+
+    private void completeVerified(Ticket ticket,AuthInfoProvider actor,Runnable completionProof) {
         Objects.requireNonNull(ticket);
         if(TransactionSynchronizationManager.isActualTransactionActive()||!ticket.spatialCommitted)throw PrivateResultWire.error(409);
         try {
             transaction.executeWithoutResult(status->{
                 locks.acquireGlobal();if(locks.lockTargetRow(ticket.spatial)==null)throw PrivateResultWire.error(409);
                 try(var lease=access.writeLock()) {
+                    completionProof.run();
                     for(var target:ticket.targets())access.requireMaintenance(target,ticket.id);
                     for(var entry:ticket.references.entrySet()) {
                         var current=grants.findById(entry.getKey()).orElseThrow(()->PrivateResultWire.error(409));

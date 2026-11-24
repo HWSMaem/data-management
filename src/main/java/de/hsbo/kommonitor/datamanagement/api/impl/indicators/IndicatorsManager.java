@@ -1982,18 +1982,21 @@ public class IndicatorsManager {
 
     public void recreateAllViewsForSpatialUnitById(String spatialUnitId) {
         try(var privateResultLease=privateResults.writeLock()) {
-        privateResults.rejectSpatialMutation(spatialUnitId);
+
 
         List<IndicatorSpatialUnitJoinEntity> affectedIndicatorEntries = indicatorsSpatialUnitsRepo.findBySpatialUnitId(spatialUnitId);
 
         for (IndicatorSpatialUnitJoinEntity affectedIndicatorEntry : affectedIndicatorEntries) {
+            // Protected views are rebuilt strictly by the matching maintenance ticket,
+            // after real spatial completion and the ordered Boundary callback.
+            if(privateResults.hasMarker(affectedIndicatorEntry.getIndicatorMetadataId(),affectedIndicatorEntry.getSpatialUnitId()))continue;
             String indicatorViewTableName = affectedIndicatorEntry.getIndicatorViewTableName();
 
 	        try {
 				indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(affectedIndicatorEntry));
 			} catch (IOException | SQLException e) {
 				// TODO Auto-generated catch block
-				LOG.error("Error while recreating all views for SpatialUnit.", e);
+				throw new IllegalStateException("Error while recreating spatial indicator views", e);
 			}
 		}
 

@@ -227,8 +227,8 @@ class PrivateResultLockOrderTest {
         }
     }
 
-    @ParameterizedTest @ValueSource(ints={0,1,2,3,4,5,6})
-    void allSevenSpatialEntriesAcquireG7AndTargetBeforeR7AndRejectProtectedTargets(int path) throws Exception {
+    @ParameterizedTest @ValueSource(ints={1,3})
+    void destructiveDatasetAndEffectiveCrsChangesRemainClosedWithOrderedLocks(int path) throws Exception {
         var h=new PrivateResultHarness();var workers=Executors.newSingleThreadExecutor();PrivateResultAccess.Lease read=null;
         try {
             h.start();h.seedPrivateTarget();ok(h.putPrivate(h.privateBody("2021-01-01",0,501+path)));var c=new Components(h);

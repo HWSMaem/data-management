@@ -41,12 +41,13 @@ public class BoundaryAssignmentTransactions {
         }
     }
 
-    public void recompute(UUID id) {
+    public boolean recompute(UUID id) {
         locks.acquireGlobal();
         SpatialAccessGrantEntity grant = entityManager.find(SpatialAccessGrantEntity.class, id);
         if (grant != null && grant.getReferenceSpatialUnitId() != null) assignments.recompute(grant);
         entityManager.flush();
         // The caller removes the block only after this proxy has successfully committed.
+        return grant!=null&&grant.getReferenceSpatialUnitId()!=null&&"AKTUELL".equals(grant.getAssignmentStatus())&&grant.getAssignmentComputedAt()!=null;
     }
 
     public void markFailed(UUID id) {
@@ -62,5 +63,16 @@ public class BoundaryAssignmentTransactions {
         }
         entityManager.flush();
         }
+    }
+
+    /** Joins the already locked short private rebind; never suspend its global grant lock lease. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireSuccessfulCurrent(String level,Set<UUID> expected) {
+        locks.acquireGlobal();
+        var query=entityManager.createQuery("select g from SpatialAccessGrantEntity g where g.referenceSpatialUnitId is not null and (g.spatialUnitId=:level or g.referenceSpatialUnitId=:level)",SpatialAccessGrantEntity.class);
+        query.setParameter("level",level);
+        var current=query.getResultList();
+        if(!current.stream().map(SpatialAccessGrantEntity::getId).collect(java.util.stream.Collectors.toSet()).equals(expected))throw new IllegalStateException("Boundary grant set changed after callback");
+        for(var grant:current)if(!"AKTUELL".equals(grant.getAssignmentStatus())||grant.getAssignmentComputedAt()==null||BoundaryAssignmentBlocklist.isBlocked(grant.getId().toString()))throw new IllegalStateException("Boundary assignment is not current");
     }
 }
