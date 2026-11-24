@@ -187,9 +187,9 @@ class PrivateResultLockOrderTest {
             var updater=new BoundaryAssignmentUpdater(c.boundary){@Override public synchronized void updateFor(String level){assertEquals(0,db(h).queryForObject("SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND classid=17321 AND objid=7001",Integer.class));called.incrementAndGet();super.updateFor(level);}};
             assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
             var units=(SpatialUnitsManager)h.beans.get(SpatialUnitsManager.class);
-            // Only this non-Spring lexical test adapts the MANDATORY the global grant lock dependency.
-            // Real first the global grant lock/row acquisitions are checked in the proxied tests above.
-            ReflectionTestUtils.setField(units,"spatialAccessLocks",mock(SpatialAccessLocks.class));
+            // No ambient transaction is needed. The manager now creates the real
+            // inner template scope, so its mandatory grant and row lock dependency stays real.
+            ReflectionTestUtils.setField(units,"spatialAccessLocks",c.locks);
             // JpaRepositoryFactory alone does not install Spring Data's usual
             // repository transaction advice. Supply that boundary for this raw caller.
             var repositoryProxy=new org.springframework.aop.framework.ProxyFactory(h.dependency(SpatialUnitsMetadataRepository.class));

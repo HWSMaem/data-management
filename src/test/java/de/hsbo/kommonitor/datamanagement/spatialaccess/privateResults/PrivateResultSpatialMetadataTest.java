@@ -80,7 +80,13 @@ class PrivateResultSpatialMetadataTest {
 
     static int patchStatus(PrivateResultHarness h,ObjectNode body) {
         return new TransactionTemplate(h.transactions).execute(tx->{
-            try {return h.mvc.perform(patch("/management/spatial-units/b3-circle").contentType("application/json").content(body.toString())).andReturn().getResponse().getStatus();}
+            try {
+                int response=h.mvc.perform(patch("/management/spatial-units/b3-circle").contentType("application/json").content(body.toString())).andReturn().getResponse().getStatus();
+                // A caught expected controller error has marked the real manager
+                // proxy's enclosing fixture transaction rollback-only.
+                if(response>=400)tx.setRollbackOnly();
+                return response;
+            }
             catch(Exception e){throw new IllegalStateException(e);}
         });
     }
