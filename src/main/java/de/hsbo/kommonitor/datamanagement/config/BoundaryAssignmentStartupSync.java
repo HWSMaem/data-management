@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Migration and view setup finish before order 4; HTTP remains closed until the initial scan finishes. */
 @Component
+@org.springframework.context.annotation.Profile("!internal-maintenance")
 public class BoundaryAssignmentStartupSync extends OncePerRequestFilter
         implements ApplicationListener<ContextRefreshedEvent>, Ordered {
     public static final long RETRY_SECONDS = 5;

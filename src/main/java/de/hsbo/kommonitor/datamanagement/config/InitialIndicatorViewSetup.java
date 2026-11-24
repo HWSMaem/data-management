@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 
 @Component
+@org.springframework.context.annotation.Profile("!internal-maintenance")
 public class InitialIndicatorViewSetup implements ApplicationListener<ContextRefreshedEvent>, Ordered {
 
 	Logger logger = LoggerFactory.getLogger(InitialIndicatorViewSetup.class);

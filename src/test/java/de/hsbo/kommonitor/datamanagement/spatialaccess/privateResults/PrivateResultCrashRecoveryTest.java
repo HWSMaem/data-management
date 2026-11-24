@@ -4,10 +4,14 @@ import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.*;
-import de.hsbo.kommonitor.datamanagement.model.IndicatorPUTInputType;
+import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
+import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
+import de.hsbo.kommonitor.datamanagement.model.PermissionLevelType;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -35,18 +39,68 @@ class PrivateResultCrashRecoveryTest {
                 Process restart=launch(evidence,url,"restart-read",write);
                 assertTrue(restart.waitFor(25,TimeUnit.SECONDS));assertEquals(0,restart.exitValue());
                 assertTrue(Files.readString(evidence.resolve("restart-read-"+write.path("privateResult").path("writeId").asText()+".log")).contains("RESTART_CLOSED=404"));
-                var permit=PrivateResultWriteCoordinator.RecoveryPermit.observeStoppedWriters("N","b3-circle",(UUID)guard.get("pending_revision"),generation,List.of(crashed,restart));
-                Files.writeString(evidence.resolve("exit-"+phase+".json"),json.writeValueAsString(permit.evidence().stream().map(e->Map.of("pid",e.pid(),"exitCode",e.exitCode(),"observedAt",e.observedAt().toString())).toList()));
+                Path proof=evidence.resolve("fence-"+phase+".json").toAbsolutePath();
+                var proofBody=proof(h,proof);
+                h.writerPrincipal();
+                var prepare=commandHeader("prepare");
+                assertEquals(409,command(h,prepare.deepCopy().put("writersStopped",true),null).path("status").asInt());
+                var noSpatialAccess=org.mockito.Mockito.mock(AuthInfoProvider.class,org.mockito.AdditionalAnswers.delegatesTo(h.provider));
+                org.mockito.Mockito.doReturn(false).when(noSpatialAccess).checkPermissions(
+                        org.mockito.ArgumentMatchers.any(MetadataSpatialUnitsEntity.class),org.mockito.ArgumentMatchers.eq(PermissionLevelType.VIEWER));
+                h.threadProvider.set(noSpatialAccess);
+                assertEquals(404,command(h,prepare,null).path("status").asInt());
+                h.writerPrincipal();
+                assertEquals(guard.get("pending_write_id"),guard(h).get("pending_write_id"));
+                var prepared=command(h,prepare,null);
+                assertEquals(200,prepared.path("status").asInt(),prepared.toString());
+                var target=prepared.path("target");
+                var ticket=target.path("ticketId").asText();
+                assertEquals(generation,target.path("generation").asLong());
+                assertEquals(guard.get("pending_revision").toString(),target.path("pendingRevision").asText());
+                assertEquals("2021-01-01",target.path("targetTimes").get(0).asText());
+                assertEquals(ticket,guard(h).get("pending_write_id").toString());
+                assertEquals(ticket,command(h,prepare,null).path("target").path("ticketId").asText());
+                assertClosed(h);
                 // This is a fresh complete calculation from actual current sources,
                 // not reuse of the possibly damaged target bytes.
                 float recomputed;
-                try(var c=h.database.connection();var s=c.createStatement();var r=s.executeQuery("SELECT sum(\"DATE_2021-01-01\") FROM \"b3_population_VALUES\" WHERE \"ID\" IN ('SR1','SR2')")){r.next();recomputed=r.getFloat(1);}
+                try(var c=h.database.connection();var s=c.createStatement()) {
+                    try(var lock=s.executeQuery("SELECT pg_try_advisory_lock_shared(17321,7001)")) {
+                        assertTrue(lock.next()&&lock.getBoolean(1),"Prepare must release the exclusive lease before source reads");
+                    }
+                    try(var r=s.executeQuery("SELECT sum(\"DATE_2021-01-01\") FROM \"b3_population_VALUES\" WHERE \"ID\" IN ('SR1','SR2')")) {
+                        r.next();recomputed=r.getFloat(1);
+                    }
+                }
                 assertEquals(100,recomputed);
                 var recovered=body(h,generation,(int)(70+generation),recomputed);
                 h.writerPrincipal();
-                ((jakarta.servlet.http.HttpServletRequest)h.beans.get(jakarta.servlet.http.HttpServletRequest.class)).setAttribute(PrivateResultWire.RAW_BODY,recovered);
-                var input=tools.jackson.databind.json.JsonMapper.builder().addMixIn(de.hsbo.kommonitor.datamanagement.model.IndicatorPOSTInputTypeIndicatorValues.class,de.hsbo.kommonitor.datamanagement.config.JacksonConfig.IndicatorPOSTInputTypeIndicatorValuesMixin.class).build().readValue(recovered.toString(),IndicatorPUTInputType.class);
-                ((IndicatorsManager)h.beans.get(IndicatorsManager.class)).recoverPrivateResult(permit,input,"N");
+                var finalize=commandHeader("finalize").put("producerAuthorization","Bearer producer");
+                finalize.put("ticketId",ticket);
+                assertEquals(409,command(h,finalize,recovered).path("status").asInt(),"An ordinary PUT body is not a recovery body");
+                ((ObjectNode)recovered.path("privateResult")).put("writeId",ticket);
+                assertEquals(409,command(h,finalize.put("ticketId",UUID.randomUUID().toString()),recovered).path("status").asInt());
+                finalize.put("ticketId",ticket);
+                var renewedProof=proofBody.deepCopy().put("writerFenceDigest","b".repeat(64));
+                Files.writeString(proof,renewedProof.toString());
+                assertEquals(409,command(h,finalize,recovered).path("status").asInt());
+                assertEquals(ticket,guard(h).get("pending_write_id").toString());
+                var renewedPrepare=command(h,prepare,null);
+                assertEquals(200,renewedPrepare.path("status").asInt(),renewedPrepare.toString());
+                String replacement=renewedPrepare.path("target").path("ticketId").asText();
+                assertNotEquals(ticket,replacement);
+                Files.writeString(proof,proofBody.toString());
+                assertEquals(409,command(h,finalize,recovered).path("status").asInt());
+                Files.writeString(proof,renewedProof.toString());
+                finalize.put("ticketId",replacement);
+                ((ObjectNode)recovered.path("privateResult")).put("writeId",replacement);
+                try(var c=h.database.connection();var s=c.createStatement()) {
+                    assertEquals(1,s.executeUpdate("DELETE FROM b3_spatial_access_grant_feature WHERE grant_id='11111111-1111-1111-1111-111111111111' AND feature_id='SR2'"));
+                    assertEquals(403,command(h,finalize,recovered).path("status").asInt());
+                    assertEquals(replacement,guard(h).get("pending_write_id").toString());
+                    s.executeUpdate("INSERT INTO b3_spatial_access_grant_feature VALUES ('11111111-1111-1111-1111-111111111111','SR2')");
+                }
+                assertEquals(200,command(h,finalize,recovered).path("status").asInt());
                 generation++;assertEquals("ACTIVE",guard(h).get("state"));assertEquals(generation,((Number)guard(h).get("generation")).longValue());
                 new TransactionTemplate(h.transactions).execute(status->{
                     try {String result=((IndicatorsManager)h.beans.get(IndicatorsManager.class)).getValidIndicatorFeatures("N","b3-circle",java.math.BigDecimal.valueOf(2021),java.math.BigDecimal.ONE,java.math.BigDecimal.ONE,"original",h.provider);assertTrue(result.contains("100.0"));return null;}
@@ -54,6 +108,36 @@ class PrivateResultCrashRecoveryTest {
                 });
             }
         }
+    }
+    private ObjectNode proof(PrivateResultHarness h,Path path) throws Exception {
+        var proof=json.createObjectNode().put("schemaVersion",1).put("reservationId",UUID.randomUUID().toString().replace("-",""))
+                .put("writerFenceDigest","a".repeat(64));
+        try(var c=h.database.connection();var s=c.createStatement();var row=s.executeQuery("SELECT current_database(),current_schema(),host(inet_server_addr()),inet_server_port()")) {
+            assertTrue(row.next());
+            proof.putObject("database").put("name",row.getString(1)).put("schema",row.getString(2)).put("address",row.getString(3)).put("port",row.getInt(4));
+        }
+        Files.writeString(path,proof.toString());
+        ((org.springframework.mock.env.MockEnvironment)h.beans.get(org.springframework.core.env.Environment.class))
+                .withProperty("DM_PRIVATE_RESULT_FENCE_FILE",path.toString());
+        return proof;
+    }
+    private ObjectNode commandHeader(String action) {
+        return json.createObjectNode().put("action",action).put("indicatorId","N").put("spatialUnitId","b3-circle")
+                .put("actorAuthorization","Bearer actor");
+    }
+    private JsonNode command(PrivateResultHarness h,ObjectNode header,JsonNode body) throws IOException {
+        var command=new PrivateResultMaintenanceCommand((IndicatorsManager)h.beans.get(IndicatorsManager.class),
+                (PrivateResultWriteCoordinator)h.beans.get(PrivateResultWriteCoordinator.class),
+                (javax.sql.DataSource)h.beans.get(javax.sql.DataSource.class),
+                (org.springframework.core.env.Environment)h.beans.get(org.springframework.core.env.Environment.class));
+        var bytes=new ByteArrayOutputStream();
+        String input=header+"\n"+(body==null?"":body.toString());
+        int exit=command.execute(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),new PrintStream(bytes,true,StandardCharsets.UTF_8));
+        String output=bytes.toString(StandardCharsets.UTF_8);
+        assertFalse(output.contains("Bearer"));
+        var result=json.readTree(output.substring("KOMMONITOR_MAINTENANCE_RESULT ".length()));
+        assertEquals(result.path("status").asInt()==200?0:1,exit);
+        return result;
     }
     private ObjectNode body(PrivateResultHarness h,long gen,int id,float value)throws Exception {
         var body=h.privateBody("2021-01-01",gen,id);((ObjectNode)body.path("indicatorValues").get(0).path("valueMapping").get(0)).put("indicatorValue",value);

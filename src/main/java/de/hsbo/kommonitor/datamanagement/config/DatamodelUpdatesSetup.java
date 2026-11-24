@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import de.hsbo.kommonitor.datamanagement.features.management.DatabaseHelperUtil;
 
 @Deprecated
+@org.springframework.context.annotation.Profile("!internal-maintenance")
 public class DatamodelUpdatesSetup implements ApplicationListener<ContextRefreshedEvent>, Ordered {
 
 	Logger logger = LoggerFactory.getLogger(DatamodelUpdatesSetup.class);

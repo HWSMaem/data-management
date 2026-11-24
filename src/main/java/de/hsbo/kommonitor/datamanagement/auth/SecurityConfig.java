@@ -1,6 +1,9 @@
 package de.hsbo.kommonitor.datamanagement.auth;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -22,12 +25,17 @@ import static org.springframework.security.config.Customizer.withDefaults;
 @EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
+    @Autowired private Environment environment;
 
     @Value("${kommonitor.data-management.allowed-cors-origins}")
     private String[] allowedOrigins;
 
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        if (environment.acceptsProfiles(Profiles.of("internal-maintenance"))) {
+            http.authorizeHttpRequests(requests -> requests.anyRequest().denyAll());
+            return http.build();
+        }
         http
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(AbstractHttpConfigurer::disable)

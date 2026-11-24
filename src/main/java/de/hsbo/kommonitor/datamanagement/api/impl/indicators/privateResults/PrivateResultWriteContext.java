@@ -53,11 +53,17 @@ public final class PrivateResultWriteContext {
     /** An internal caller can only derive the provider from this freshly validated
      * actor. Producer claims and caller-supplied principals never enter the factory. */
     public AuthInfoProvider actorProvider(AuthInfoProviderFactory factory,TokenParserFactory parsers) {
+        requireCurrent();
+        return actorProvider(identities.actor(),factory,parsers);
+    }
+    void requireCurrent() {
         // This context is an invocation value, never a reusable bearer cache.
         var now=java.time.Instant.now();
         for(var identity:java.util.List.of(identities.actor(),identities.producer()))
             if(!identity.getExpiresAt().isAfter(now)||(identity.getNotBefore()!=null&&identity.getNotBefore().isAfter(now)))throw PrivateResultWire.error(401);
-        var principal=new JwtAuthenticationToken(identities.actor());
+    }
+    static AuthInfoProvider actorProvider(org.springframework.security.oauth2.jwt.Jwt actor,AuthInfoProviderFactory factory,TokenParserFactory parsers) {
+        var principal=new JwtAuthenticationToken(actor);
         return factory.createAuthInfoProvider(principal,parsers.createTokenParser(principal));
     }
 }

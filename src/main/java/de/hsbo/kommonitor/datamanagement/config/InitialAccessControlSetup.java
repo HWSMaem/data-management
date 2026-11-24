@@ -20,6 +20,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.OrganizationalUn
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.PermissionEntity;
 
 @Component
+@org.springframework.context.annotation.Profile("!internal-maintenance")
 public class InitialAccessControlSetup implements ApplicationListener<ContextRefreshedEvent>, Ordered {
 
     Logger logger = LoggerFactory.getLogger(InitialAccessControlSetup.class);

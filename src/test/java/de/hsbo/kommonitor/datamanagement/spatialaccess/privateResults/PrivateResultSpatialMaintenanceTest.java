@@ -228,7 +228,7 @@ class PrivateResultSpatialMaintenanceTest {
             assertEquals(before,access.guard("N","b3-circle"),"A stale producer callback must not mutate another durable ticket");
             assertThrows(PrivateResultWire.PrivateResultException.class,()->tx.activate(producer,old.get("join_entry_id").toString()));
             var fresh=wire(h.privateBody("2021-01-01",1,731));
-            assertThrows(PrivateResultWire.PrivateResultException.class,()->tx.blockRecovery("N","b3-circle",fresh,fresh,PrivateResultWire.digest(fresh),1,producer.revision()));
+            assertThrows(PrivateResultWire.PrivateResultException.class,()->tx.blockRecovery("N","b3-circle",fresh,fresh,PrivateResultWire.digest(fresh),1,producer.revision(),java.util.UUID.randomUUID()));
             assertEquals(before,access.guard("N","b3-circle"));
         }
     }

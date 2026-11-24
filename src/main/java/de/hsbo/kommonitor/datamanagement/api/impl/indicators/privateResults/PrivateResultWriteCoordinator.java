@@ -7,6 +7,7 @@ import de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.*;
 import de.hsbo.kommonitor.datamanagement.auth.provider.*;
 import de.hsbo.kommonitor.datamanagement.auth.provider.scoped.GroupScopedAuthInfoProvider;
+import de.hsbo.kommonitor.datamanagement.auth.token.TokenParserFactory;
 import de.hsbo.kommonitor.datamanagement.model.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.env.Environment;
@@ -31,44 +32,49 @@ public class PrivateResultWriteCoordinator {
         this.access=access;this.transactions=transactions;this.authentication=authentication;this.request=request;this.environment=environment;this.db=new JdbcTemplate(source);
     }
     @FunctionalInterface public interface Writer {IndicatorSpatialUnitJoinEntity write() throws Exception;}
-    /** Host-only maintenance capability. No HTTP controller accepts or creates it.
-     * The host must include every old DM/GeoTools process, retain the actual waitFor
-     * evidence and reserve exclusive maintenance access. Discovery of all processes
-     * is a host responsibility; a session-lock loss is never this evidence. */
-    public static final class RecoveryPermit {
-        public record WriterExit(long pid,int exitCode,java.time.Instant observedAt){}
-        private final String indicator,spatial;
-        private final UUID pending;
-        private final long generation;
-        private final List<Process> processes;
-        private final List<WriterExit> exits;
-        private RecoveryPermit(String indicator,String spatial,UUID pending,long generation,List<Process> processes,List<WriterExit> exits) {
-            this.indicator=indicator;this.spatial=spatial;this.pending=pending;this.generation=generation;this.processes=List.copyOf(processes);this.exits=List.copyOf(exits);
-        }
-        public static RecoveryPermit observeStoppedWriters(String indicator,String spatial,UUID pending,long generation,List<Process> processes) throws InterruptedException {
-            if(processes==null||processes.isEmpty()||pending==null||generation<1)throw PrivateResultWire.error(409);
-            var evidence=new ArrayList<WriterExit>();
-            for(Process process:processes) {
-                var children=process.descendants().toList();
-                if(!process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS)||children.stream().anyMatch(ProcessHandle::isAlive))throw PrivateResultWire.error(409);
-                evidence.add(new WriterExit(process.pid(),process.exitValue(),java.time.Instant.now()));
-            }
-            return new RecoveryPermit(indicator,spatial,pending,generation,processes,evidence);
-        }
-        public List<WriterExit> evidence(){return exits;}
-        private void require(String indicator,String spatial,Map<String,Object> guard) {
-            if(!this.indicator.equals(indicator)||!this.spatial.equals(spatial)||guard==null||!pending.equals(guard.get("pending_revision"))||generation!=((Number)guard.get("generation")).longValue()
-                ||!("BLOCKED".equals(guard.get("state"))||"FAILED".equals(guard.get("state")))||!(guard.get("error_code")==null||"WRITE_UNCERTAIN".equals(guard.get("error_code")))||processes.stream().anyMatch(Process::isAlive))throw PrivateResultWire.error(409);
+    public record RecoveryTarget(UUID ticketId,String indicatorId,String spatialUnitId,String spatialUnitName,
+            long generation,UUID pendingRevision,Set<String> targetTimes,String actorSubject,String ownerId,List<String> permissions) {}
+
+    private record Recovery(PrivateResultRecoveryFence fence,UUID ticket) {}
+
+    /** The guard stays closed when Prepare commits. This method returns without
+     * retaining a Lease, so the external calculation can use normal shared reads. */
+    public RecoveryTarget prepareRecovery(PrivateResultRecoveryFence fence,MetadataSpatialUnitsEntity spatial,
+            MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,String actorAuthorization,
+            AuthInfoProviderFactory factory,TokenParserFactory parsers) {
+        var identity=authentication.authenticateActor(actorAuthorization);
+        var actor=PrivateResultWriteContext.actorProvider(identity,factory,parsers);
+        String indicator=metadata.getDatasetId(),spatialId=spatial.getDatasetId();
+        try(var lease=access.writeLock()) {
+            requireRecoverySpatialAccess(spatial,actor);
+            var policy=requireTargetPermission(metadata,join,actor);
+            var guard=access.guard(indicator,spatialId);
+            UUID revision=requireRecoveryGuard(guard);
+            String ownerId=requireOwner(policy);
+            List<String> permissions=policy.getPermissions().stream().map(permission->permission.getPermissionId()).sorted().toList();
+            long generation=((Number)guard.get("generation")).longValue();
+            Set<String> times=recoveryTimes(revision,indicator,spatialId,generation);
+            UUID ticket=fence.ticket(indicator,spatialId,revision,generation,identity.getSubject());
+            fence.requireCurrent();
+            lease.verify();
+            transactions.prepareRecovery(indicator,spatialId,generation,revision,ticket);
+            return new RecoveryTarget(ticket,indicator,spatialId,spatial.getDatasetName(),generation,revision,times,
+                    identity.getSubject(),ownerId,permissions);
         }
     }
+
     public String execute(String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer) throws Exception {
         return executeInternal(null,indicator,spatial,metadata,join,input,actor,writer,httpContext(input));
     }
-    /** Explicit Java maintenance entry, with no route, header or body switch. */
-    public String recover(RecoveryPermit permit,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer completeReplacement) throws Exception {
-        return executeInternal(Objects.requireNonNull(permit),indicator,spatial,metadata,join,input,actor,completeReplacement,httpContext(input));
+
+    /** Called only by the internal command with fresh actor and producer bearers. */
+    public String recover(PrivateResultRecoveryFence fence,UUID ticket,String indicator,MetadataSpatialUnitsEntity spatial,
+            MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,
+            AuthInfoProviderFactory factory,TokenParserFactory parsers,Writer completeReplacement,PrivateResultWriteContext context) throws Exception {
+        var recovery=new Recovery(Objects.requireNonNull(fence),Objects.requireNonNull(ticket));
+        return executeInternal(recovery,indicator,spatial,metadata,join,input,context.actorProvider(factory,parsers),completeReplacement,context);
     }
-    /** Authentication/validation seam shared by the real HTTP and legacy recovery
+    /** Authentication/validation seam shared by the real HTTP and maintenance
      * adapters. It does not write, reserve, or authorize blocked targets. */
     public PrivateResultWriteContext prepare(byte[] original,String authorization,String producerAuthorization) throws java.io.IOException {
         return PrivateResultWriteContext.authenticate(original,new PrivateResultWire(null),authentication,authorization,producerAuthorization);
@@ -90,7 +96,7 @@ public class PrivateResultWriteCoordinator {
         context.requireInput(input);
         return context;
     }
-    private String executeInternal(RecoveryPermit recovery,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer,PrivateResultWriteContext context) throws Exception {
+    private String executeInternal(Recovery recovery,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer,PrivateResultWriteContext context) throws Exception {
         try(var lease=access.writeLock()) {
             JsonNode body=context.body();
             JsonNode wire=body.path("privateResult");
@@ -98,15 +104,15 @@ public class PrivateResultWriteCoordinator {
             if(!context.actorSubject().equals(wire.path("actorSubject").asText()) || !context.producerId().equals(wire.path("producerId").asText()))throw PrivateResultWire.error(403);
             if(!spatialId.equals(wire.path("targetSpatialUnitId").asText()) || !context.outputDigest(indicator,spatialId).equals(wire.path("outputDigest").asText()))throw PrivateResultWire.error(400);
             if(!Boolean.FALSE.equals(input.getIsPublic()))throw PrivateResultWire.error(409);
-            if(actor==null || !actor.checkPermissions(join==null?metadata:join,join==null?PermissionLevelType.CREATOR:PermissionLevelType.EDITOR))throw PrivateResultWire.error(403);
-            RestrictedEntity policy=join==null?metadata:join;
+            if(recovery!=null)requireRecoverySpatialAccess(spatial,actor);
+            RestrictedEntity policy=requireTargetPermission(metadata,join,actor);
             Set<String> stored=new HashSet<>();for(var permission:policy.getPermissions())stored.add(permission.getPermissionId());
-            if(input.getPermissions()==null || !stored.equals(new HashSet<>(input.getPermissions())) || policy.getOwner()==null || !policy.getOwner().getOrganizationalUnitId().equals(input.getOwnerId()))throw PrivateResultWire.error(409);
+            if(input.getPermissions()==null || !stored.equals(new HashSet<>(input.getPermissions())) || !requireOwner(policy).equals(input.getOwnerId()))throw PrivateResultWire.error(409);
             verifyCodeBindings(wire);
             String requestDigest=context.requestDigest();
             var seen=db.queryForList("SELECT * FROM b3_private_result_revision WHERE producer_id=? AND write_id=?::uuid",context.producerId(),wire.path("writeId").asText());
             var guard=access.guard(indicator,spatialId);
-            if(recovery!=null)recovery.require(indicator,spatialId,guard);
+            UUID recoveryRevision=recovery==null?null:requireRecoveryGuard(guard);
             if(!seen.isEmpty()) {
                 if(recovery!=null)throw PrivateResultWire.error(409);
                 if(seen.size()!=1 || !requestDigest.equals(seen.get(0).get("request_digest")) || !indicator.equals(seen.get(0).get("indicator_id")) || !spatialId.equals(seen.get(0).get("spatial_unit_id")) || guard==null || !"ACTIVE".equals(guard.get("state")) || !seen.get(0).get("id").equals(guard.get("active_revision")))throw PrivateResultWire.error(409);
@@ -122,18 +128,19 @@ public class PrivateResultWriteCoordinator {
             JsonNode manifest;
             if(recovery==null)manifest=mergeManifest(wire,body,guard,indicator,spatialId);
             else {
-                JsonNode old=access.revision(guard.get("pending_revision"),indicator,spatialId,expected);
-                Set<String> required=new HashSet<>(),actual=new HashSet<>();
-                for(JsonNode time:old.path("targetTimes"))required.add(time.path("timestamp").asText());
+                requireRecoveryTicket(recovery,indicator,spatialId,guard,recoveryRevision,expected,context.actorSubject());
+                if(!recovery.ticket().toString().equals(wire.path("writeId").asText()))throw PrivateResultWire.error(409);
+                Set<String> required=recoveryTimes(recoveryRevision,indicator,spatialId,expected),actual=new HashSet<>();
                 for(JsonNode time:wire.path("targetTimes"))actual.add(time.path("timestamp").asText());
                 if(!required.equals(actual))throw PrivateResultWire.error(409);
                 manifest=mergeManifest(wire,body,null,indicator,spatialId);
             }
             new PrivateResultWire(null).validateManifest(manifest);
             checkAudiences(manifest,actor,policy);
+            if(recovery!=null)recovery.fence().requireCurrent();
             lease.verify();
             var pending=recovery==null?transactions.block(indicator,spatialId,wire,manifest,requestDigest,expected)
-                    :transactions.blockRecovery(indicator,spatialId,wire,manifest,requestDigest,expected,recovery.pending);
+                    :transactions.blockRecovery(indicator,spatialId,wire,manifest,requestDigest,expected,recoveryRevision,recovery.ticket());
             try {
                 context.requireInput(input);
                 var written=writer.write();
@@ -141,11 +148,45 @@ public class PrivateResultWriteCoordinator {
                 lease.verify();
                 verifyStoredValues(written,body,manifest);
                 checkAudiences(manifest,actor,policy);
+                if(recovery!=null) {
+                    context.requireCurrent();
+                    recovery.fence().requireCurrent();
+                }
                 lease.verify();
                 transactions.activate(pending,written.getEntryId());
                 return indicator;
             }catch(Exception e){try{transactions.fail(pending);}catch(Exception ignored){}throw PrivateResultWire.error(503);}
         }
+    }
+    private static RestrictedEntity requireTargetPermission(MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,AuthInfoProvider actor) {
+        RestrictedEntity policy=join==null?metadata:join;
+        if(actor==null || !actor.checkPermissions(policy,join==null?PermissionLevelType.CREATOR:PermissionLevelType.EDITOR))throw PrivateResultWire.error(403);
+        return policy;
+    }
+    private static void requireRecoverySpatialAccess(MetadataSpatialUnitsEntity spatial,AuthInfoProvider actor) {
+        if(actor==null || !actor.checkPermissions(spatial,PermissionLevelType.VIEWER))throw PrivateResultWire.error(404);
+        if(spatial.getDbTableName()==null || spatial.getDbTableName().isBlank())throw PrivateResultWire.error(409);
+    }
+    private static String requireOwner(RestrictedEntity policy) {
+        if(policy.getOwner()==null || policy.getOwner().getOrganizationalUnitId()==null)throw PrivateResultWire.error(409);
+        return policy.getOwner().getOrganizationalUnitId();
+    }
+    private static UUID requireRecoveryGuard(Map<String,Object> guard) {
+        if(guard==null || !(guard.get("pending_revision") instanceof UUID revision)
+                || !Set.of("BLOCKED","FAILED").contains(guard.get("state")))throw PrivateResultWire.error(409);
+        return revision;
+    }
+    private static void requireRecoveryTicket(Recovery recovery,String indicator,String spatial,Map<String,Object> guard,
+            UUID revision,long generation,String actor) {
+        if(!PrivateResultTransactions.RECOVERY_PREPARED.equals(guard.get("error_code"))
+                || !recovery.ticket().equals(guard.get("pending_write_id"))
+                || !recovery.ticket().equals(recovery.fence().ticket(indicator,spatial,revision,generation,actor)))throw PrivateResultWire.error(409);
+    }
+    private Set<String> recoveryTimes(UUID revision,String indicator,String spatial,long generation) {
+        var stored=access.revision(revision,indicator,spatial,generation);
+        Set<String> times=new TreeSet<>();
+        for(JsonNode time:stored.path("targetTimes"))times.add(time.path("timestamp").asText());
+        return Collections.unmodifiableSet(times);
     }
     private void checkAudiences(JsonNode manifest,AuthInfoProvider actor,RestrictedEntity policy) {
         access.requireSources(manifest,actor);

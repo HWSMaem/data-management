@@ -65,7 +65,15 @@ class B3ApplicationContextTest {
         }
     }
 
+    @Test void maintenanceCommandStartsProductionApplicationAndFailsClosedWithoutFence() throws Exception {
+        try(var fixture=new PostgisFixture()) {
+            fixture.start();fixture.migrate(PostgisFixture.ROOT_CHANGELOG);
+            startAndVerify(fixture,"maintenance");
+        }
+    }
+
     private void startAndVerify(PostgisFixture fixture, String scenario) throws Exception {
+        boolean maintenance=scenario.equals("maintenance");
         // Keep all other suites' nested @Configuration classes out of the production scan.
         // Only this plain main class is copied to the child JVM's additional directory.
         String resource = ContextApplicationProbe.class.getName().replace('.', '/') + ".class";
@@ -92,6 +100,18 @@ class B3ApplicationContextTest {
             properties.setProperty("spring.datasource.username", connection.getMetaData().getUserName());
         }
         properties.setProperty("spring.datasource.password", "synthetic-test-only");
+        if(maintenance) {
+            properties.setProperty("spring.profiles.active","internal-maintenance");
+            properties.setProperty("spring.liquibase.enabled","false");
+            properties.setProperty("spring.sql.init.mode","never");
+            var address=URI.create(properties.getProperty("spring.datasource.url").substring(5));
+            properties.setProperty("database.host",address.getHost());
+            properties.setProperty("database.port",Integer.toString(address.getPort()));
+            properties.setProperty("database.name",address.getPath().substring(1));
+            // These normal startup flags must not create a writer bean in the maintenance profile.
+            properties.setProperty("kommonitor.migration.enabled","true");
+            properties.setProperty("kommonitor.recreateAllViewsOnStartup","true");
+        }
         properties.setProperty("spring.liquibase.change-log", "classpath:" + PostgisFixture.ROOT_CHANGELOG);
         properties.setProperty("spring.jpa.hibernate.ddl-auto", "none");
         properties.setProperty("spring.jpa.hibernate.naming.implicit-strategy", "org.hibernate.boot.model.naming.ImplicitNamingStrategyLegacyJpaImpl");
@@ -99,7 +119,8 @@ class B3ApplicationContextTest {
         properties.setProperty("spring.jpa.open-in-view", "false");
         properties.setProperty("spring.main.lazy-initialization", "false");
         properties.setProperty("server.address", "127.0.0.1");
-        properties.setProperty("server.port", "0");
+        properties.setProperty("server.port", maintenance?"-1":"0");
+        if(maintenance)properties.setProperty("management.server.port","-1");
         properties.setProperty("management.endpoints.web.base-path", "/management/public");
         properties.setProperty("management.endpoints.web.exposure.include", "health");
         properties.setProperty("management.endpoint.health.probes.enabled", "true");
@@ -113,19 +134,35 @@ class B3ApplicationContextTest {
         properties.setProperty("kommonitor.data-management.allowed-cors-origins", "http://127.0.0.1");
         properties.setProperty("kommonitor.swagger-ui.server", "http://127.0.0.1");
         properties.setProperty("encryption.symmetric.aes.password", "synthetic-context-test-only");
-        properties.setProperty("kommonitor.migration.enabled", "false");
-        properties.setProperty("kommonitor.recreateAllViewsOnStartup", "false");
+        if(!maintenance) {
+            properties.setProperty("kommonitor.migration.enabled", "false");
+            properties.setProperty("kommonitor.recreateAllViewsOnStartup", "false");
+        }
         properties.setProperty("ogc.enable_service_publication", "false");
         Path configuration = temporary.resolve("application.properties");
         try (var output = Files.newOutputStream(configuration)) { properties.store(output, "Synthetic isolated context test"); }
 
         Path arguments = temporary.resolve("java.args");
         Files.write(arguments, List.of("-cp", quote(String.join(File.pathSeparator, classpath)),
-                ContextApplicationProbe.class.getName(), quote("--spring.config.location=" + configuration.toUri())));
+                maintenance?KomMonitorManagementRunner.class.getName():ContextApplicationProbe.class.getName(),
+                quote("--spring.config.location=" + configuration.toUri())));
         Path log = Path.of("target", "b3-context-" + scenario + ".log").toAbsolutePath();
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "@" + arguments)
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();
         try {
+            if(maintenance) {
+                try(var stdin=process.getOutputStream()) {
+                    stdin.write(("{\"action\":\"prepare\",\"indicatorId\":\"target\",\"spatialUnitId\":\"level\","
+                            +"\"actorAuthorization\":\"Bearer synthetic-maintenance-test-only\"}\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                assertTrue(process.waitFor(90,TimeUnit.SECONDS),"Maintenance command did not exit. See "+log);
+                String output=Files.readString(log);
+                assertEquals(1,process.exitValue(),output);
+                assertTrue(output.contains("KOMMONITOR_MAINTENANCE_RESULT {\"status\":409}"),output);
+                assertFalse(output.contains("synthetic-maintenance-test-only"),output);
+                assertFalse(Pattern.compile("Tomcat started on port (\\d+)").matcher(output).find(),output);
+                return;
+            }
             var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(1)).build();
             long deadline = System.nanoTime() + Duration.ofSeconds(90).toNanos();
             while (System.nanoTime() < deadline) {

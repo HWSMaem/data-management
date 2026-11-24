@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.Optional;
 
 @Component
+@org.springframework.context.annotation.Profile("!internal-maintenance")
 public class MigrationSetup implements ApplicationListener<ContextRefreshedEvent>, Ordered {
 
     private static final Logger LOG = LoggerFactory.getLogger(MigrationSetup.class);

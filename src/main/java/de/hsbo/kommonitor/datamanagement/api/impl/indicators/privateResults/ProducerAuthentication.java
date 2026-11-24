@@ -28,14 +28,25 @@ public class ProducerAuthentication {
             while(fields.hasNext()){var pair=fields.next();if(!pair.getValue().isTextual()||pair.getValue().asText().isBlank())throw new IllegalArgumentException();allowed.put(pair.getKey(),pair.getValue().asText());}
             if(allowed.isEmpty() || !Set.of("kommonitor-private-result-pe","kommonitor-private-result-pa").containsAll(allowed.keySet()))throw new IllegalArgumentException();
         }catch(Exception e){throw PrivateResultWire.error(503);}
-        Jwt actor=decode(authorization,issuer,audience);
+        Jwt actor=decodeActor(authorization,issuer,audience);
         Jwt producer=decode(producerAuthorization,issuer,audience);
-        client(actor,false);
         String client=client(producer,true);
         if(!Objects.equals(allowed.get(client),producer.getSubject()))throw PrivateResultWire.error(403);
         Object access=producer.getClaim("resource_access");
         if(!(access instanceof Map<?,?> clients) || !(clients.get(audience) instanceof Map<?,?> roles) || !(roles.get("roles") instanceof Collection<?> list) || !list.contains("private-result-producer"))throw PrivateResultWire.error(403);
         return new Identities(actor,producer,client);
+    }
+    Jwt authenticateActor(String authorization) {
+        String issuer=environment.getProperty("spring.security.oauth2.resourceserver.jwt.issuer-uri");
+        String audience=environment.getProperty("kommonitor.keycloak.client-id");
+        if(audience==null || audience.isBlank()) audience=environment.getProperty("keycloak.resource");
+        if(issuer==null || issuer.isBlank() || audience==null || audience.isBlank()) throw PrivateResultWire.error(503);
+        return decodeActor(authorization,issuer,audience);
+    }
+    private Jwt decodeActor(String authorization,String issuer,String audience) {
+        Jwt actor=decode(authorization,issuer,audience);
+        client(actor,false);
+        return actor;
     }
     private static String client(Jwt jwt,boolean required) {
         Object azp=jwt.getClaims().get("azp"),id=jwt.getClaims().get("client_id");

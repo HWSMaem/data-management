@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -54,6 +55,11 @@ import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
 import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProviderFactory;
+import de.hsbo.kommonitor.datamanagement.auth.token.TokenParserFactory;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultRecoveryFence;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteContext;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator;
 import de.hsbo.kommonitor.datamanagement.features.management.DatabaseHelperUtil;
 import de.hsbo.kommonitor.datamanagement.features.management.IndicatorDatabaseHandler;
 import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
@@ -65,7 +71,8 @@ import jakarta.transaction.Transactional;
 @Component
 public class IndicatorsManager {
     @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
-    @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator privateResultWriter;
+    @Autowired private PrivateResultWriteCoordinator privateResultWriter;
+    @Autowired private TokenParserFactory recoveryTokenParsers;
     @Autowired private org.springframework.transaction.PlatformTransactionManager privateResultTransactionManager;
 
 
@@ -427,18 +434,9 @@ public class IndicatorsManager {
 
     @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public String updateFeatures(IndicatorPUTInputType indicatorData, String indicatorId) throws Exception {
-        return updateFeaturesOrRecover(indicatorData,indicatorId,null);
-    }
-    /** Host-only Java maintenance entry. Never mapped to a controller, body or header. */
-    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-    public String recoverPrivateResult(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.RecoveryPermit permit,IndicatorPUTInputType indicatorData,String indicatorId) throws Exception {
-        return updateFeaturesOrRecover(indicatorData,indicatorId,java.util.Objects.requireNonNull(permit));
-    }
-    private String updateFeaturesOrRecover(IndicatorPUTInputType indicatorData,String indicatorId,de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.RecoveryPermit recovery) throws Exception {
         try (var lease=privateResults.writeLock()) {
             var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
             if(indicatorData.getPrivateResult()==null) {
-                if(recovery!=null)throw de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.error(409);
                 return inTransaction(tx,()->{
                     var meta=indicatorsMetadataRepo.findByDatasetId(indicatorId);
                     if(meta!=null) {
@@ -448,26 +446,67 @@ public class IndicatorsManager {
                     return updateFeaturesUnprotected(indicatorData,indicatorId);
                 });
             }
-            Object[] prepared=inTransaction(tx,()->{
-                var meta=indicatorsMetadataRepo.findByDatasetId(indicatorId);
-                if(meta==null)throw de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.error(404);
-                var spatial=resolveSpatialUnitForImport(indicatorData.getApplicableSpatialUnit(),meta);
-                var join=indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatial.getDatasetId());
-                RestrictedEntity policy=join==null?meta:join;
-                for(var permission:policy.getPermissions())if(permission.getOrganizationalUnit()!=null)permission.getOrganizationalUnit().getName();
-                if(policy.getOwner()!=null)policy.getOwner().getOrganizationalUnitId();
-                meta.getAvailableTimestamps();
-                return new Object[]{meta,spatial,join};
+            var target=inTransaction(tx,()->{
+                var metadata=requireIndicator(indicatorId);
+                return loadPrivateTarget(metadata,resolveSpatialUnitForImport(indicatorData.getApplicableSpatialUnit(),metadata));
             });
-            var meta=(MetadataIndicatorsEntity)prepared[0];var spatial=(MetadataSpatialUnitsEntity)prepared[1];
-            de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWriteCoordinator.Writer writer=()->inTransaction(tx,()->{
-                if(recovery==null)updateFeaturesUnprotected(indicatorData,indicatorId);
-                else writeRecoveredFeatures(indicatorData,indicatorId,spatial);
-                return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatial.getDatasetId());
-            });
-            return recovery==null?privateResultWriter.execute(indicatorId,spatial,meta,(IndicatorSpatialUnitJoinEntity)prepared[2],indicatorData,authInfoProviderFactory.createAuthInfoProvider(),writer)
-                :privateResultWriter.recover(recovery,indicatorId,spatial,meta,(IndicatorSpatialUnitJoinEntity)prepared[2],indicatorData,authInfoProviderFactory.createAuthInfoProvider(),writer);
+            return privateResultWriter.execute(indicatorId,target.spatial(),target.metadata(),target.join(),indicatorData,
+                    authInfoProviderFactory.createAuthInfoProvider(),()->inTransaction(tx,()->{
+                        updateFeaturesUnprotected(indicatorData,indicatorId);
+                        return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,target.spatial().getDatasetId());
+                    }));
         }
+    }
+
+    /** Internal maintenance methods used by the command adapter, with no controller mapping. */
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public PrivateResultWriteCoordinator.RecoveryTarget preparePrivateResultRecovery(PrivateResultRecoveryFence fence,
+            String indicatorId,String spatialId,String actorAuthorization) throws Exception {
+        try(var lease=privateResults.writeLock()) {
+            var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
+            var target=inTransaction(tx,()->loadRecoveryTarget(indicatorId,spatialId));
+            return privateResultWriter.prepareRecovery(fence,target.spatial(),target.metadata(),target.join(),actorAuthorization,
+                    authInfoProviderFactory,recoveryTokenParsers);
+        }
+    }
+
+    @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public String recoverPrivateResult(PrivateResultRecoveryFence fence,UUID ticket,String indicatorId,String spatialId,
+            PrivateResultWriteContext context) throws Exception {
+        var input=context.input();
+        try(var lease=privateResults.writeLock()) {
+            var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
+            var target=inTransaction(tx,()->loadRecoveryTarget(indicatorId,spatialId));
+            if(!target.spatial().getDatasetName().equals(input.getApplicableSpatialUnit()))throw PrivateResultWire.error(409);
+            return privateResultWriter.recover(fence,ticket,indicatorId,target.spatial(),target.metadata(),target.join(),input,
+                    authInfoProviderFactory,recoveryTokenParsers,()->inTransaction(tx,()->{
+                        writeRecoveredFeatures(input,indicatorId,target.spatial());
+                        return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatialId);
+                    }),context);
+        }
+    }
+
+    private record PrivateTarget(MetadataIndicatorsEntity metadata,MetadataSpatialUnitsEntity spatial,IndicatorSpatialUnitJoinEntity join){}
+    private MetadataIndicatorsEntity requireIndicator(String indicatorId) {
+        var metadata=indicatorsMetadataRepo.findByDatasetId(indicatorId);
+        if(metadata==null)throw PrivateResultWire.error(404);
+        return metadata;
+    }
+    private PrivateTarget loadRecoveryTarget(String indicatorId,String spatialId) {
+        var spatial=spatialUnitsMetadataRepo.findByDatasetId(spatialId);
+        if(spatial==null)throw PrivateResultWire.error(404);
+        initializePolicy(spatial);
+        return loadPrivateTarget(requireIndicator(indicatorId),spatial);
+    }
+    private PrivateTarget loadPrivateTarget(MetadataIndicatorsEntity metadata,MetadataSpatialUnitsEntity spatial) {
+        var join=indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(metadata.getDatasetId(),spatial.getDatasetId());
+        initializePolicy(join==null?metadata:join);
+        metadata.getAvailableTimestamps();
+        return new PrivateTarget(metadata,spatial,join);
+    }
+    private void initializePolicy(RestrictedEntity policy) {
+        for(var permission:policy.getPermissions())if(permission.getOrganizationalUnit()!=null)permission.getOrganizationalUnit().getName();
+        if(policy.getOwner()!=null)policy.getOwner().getOrganizationalUnitId();
     }
     @FunctionalInterface private interface CheckedWork<T>{T run() throws Exception;}
     private <T> T inTransaction(org.springframework.transaction.support.TransactionTemplate tx,CheckedWork<T> work) throws Exception {
