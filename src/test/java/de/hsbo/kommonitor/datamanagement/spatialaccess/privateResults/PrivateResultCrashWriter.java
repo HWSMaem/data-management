@@ -14,6 +14,18 @@ public class PrivateResultCrashWriter {
     public static void main(String[] args) throws Exception {
         try(var h=new PrivateResultHarness(args[0])) {
             h.start();h.writerPrincipal();
+            if(args[1].startsWith("maintenance-")) {
+                var service=PrivateResultSpatialMaintenanceTest.maintenance(h);
+                new org.springframework.transaction.support.TransactionTemplate(h.transactions).executeWithoutResult(status->{
+                    service.prepare("b3-circle",h.provider);
+                    if("maintenance-before-write".equals(args[1]))Runtime.getRuntime().halt(43);
+                    try(var independent=java.sql.DriverManager.getConnection(args[0],"b3_fixture","synthetic-test-only");var s=independent.createStatement()) {
+                        s.executeUpdate("UPDATE b3_circle_features SET \"NAME\"='partial-maintenance' WHERE \"ID\"='SR1'");
+                    }catch(Exception e){throw new IllegalStateException(e);}
+                    Runtime.getRuntime().halt(44);
+                });
+                throw new AssertionError("Maintenance crash point not reached");
+            }
             if("restart-read".equals(args[1])) {
                 for(String group:java.util.List.of("kommune_a","weitere")) {
                     h.principal(group);
@@ -21,7 +33,7 @@ public class PrivateResultCrashWriter {
                         try {
                             ((IndicatorsManager)h.beans.get(IndicatorsManager.class)).getValidIndicatorFeatures("N","b3-circle",BigDecimal.valueOf(2021),BigDecimal.ONE,BigDecimal.ONE,"original",h.provider);
                             throw new AssertionError("Restart opened blocked result");
-                        }catch(PrivateResultWire.PrivateResultException e){if(e.getStatusCode().value()!=404)throw new AssertionError(e);return null;}
+                        }catch(PrivateResultWire.PrivateResultException e){if(e.getStatusCode().value()!=404)throw new AssertionError(e);status.setRollbackOnly();return null;}
                         catch(Exception e){throw new IllegalStateException(e);}
                     });
                 }

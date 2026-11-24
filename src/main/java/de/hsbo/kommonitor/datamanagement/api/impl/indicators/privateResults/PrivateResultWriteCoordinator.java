@@ -58,7 +58,7 @@ public class PrivateResultWriteCoordinator {
         public List<WriterExit> evidence(){return exits;}
         private void require(String indicator,String spatial,Map<String,Object> guard) {
             if(!this.indicator.equals(indicator)||!this.spatial.equals(spatial)||guard==null||!pending.equals(guard.get("pending_revision"))||generation!=((Number)guard.get("generation")).longValue()
-                ||!("BLOCKED".equals(guard.get("state"))||"FAILED".equals(guard.get("state")))||processes.stream().anyMatch(Process::isAlive))throw PrivateResultWire.error(409);
+                ||!("BLOCKED".equals(guard.get("state"))||"FAILED".equals(guard.get("state")))||!(guard.get("error_code")==null||"WRITE_UNCERTAIN".equals(guard.get("error_code")))||processes.stream().anyMatch(Process::isAlive))throw PrivateResultWire.error(409);
         }
     }
     public String execute(String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer) throws Exception {
@@ -127,6 +127,9 @@ public class PrivateResultWriteCoordinator {
     }
     private void checkAudiences(JsonNode manifest,AuthInfoProvider actor,RestrictedEntity policy) {
         access.requireSources(manifest,actor);
+        for(String group:audienceGroups(policy))access.requireSources(manifest,new GroupScopedAuthInfoProvider(group));
+    }
+    static Set<String> audienceGroups(RestrictedEntity policy) {
         Set<String> groups=new HashSet<>();
         if(policy.getOwner()==null||policy.getOwner().getName()==null)throw PrivateResultWire.error(503);
         groups.add(policy.getOwner().getName());
@@ -134,7 +137,7 @@ public class PrivateResultWriteCoordinator {
             var group=permission.getOrganizationalUnit();if(group==null || group.getName()==null)throw PrivateResultWire.error(503);
             groups.add(group.getName());
         }
-        for(String group:groups)access.requireSources(manifest,new GroupScopedAuthInfoProvider(group));
+        return groups;
     }
     private void verifyCodeBindings(JsonNode wire) {
         String configured=environment.getProperty("DM_PRIVATE_RESULT_CODE_BINDINGS");

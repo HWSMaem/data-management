@@ -72,7 +72,7 @@ class PrivateResultCrashRecoveryTest {
         for(String group:List.of("kommune_a","weitere")) {
             h.principal(group);
             new TransactionTemplate(h.transactions).execute(status->{
-                try {var result=h.mvc.perform(MockMvcRequestBuilders.get("/management/indicators/N/b3-circle/2021/1/1").param("simplifyGeometries","original")).andReturn();assertEquals(404,result.getResponse().getStatus());return null;}
+                    try {var result=h.mvc.perform(MockMvcRequestBuilders.get("/management/indicators/N/b3-circle/2021/1/1").param("simplifyGeometries","original")).andReturn();assertEquals(404,result.getResponse().getStatus());status.setRollbackOnly();return null;}
                 catch(Exception e){throw new IllegalStateException(e);}
             });
         }

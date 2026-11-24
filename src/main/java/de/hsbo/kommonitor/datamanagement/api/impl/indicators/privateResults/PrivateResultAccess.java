@@ -3,6 +3,8 @@ package de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults;
 import com.fasterxml.jackson.databind.JsonNode;
 import de.hsbo.kommonitor.datamanagement.api.impl.RestrictedEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessResolver;
+import de.hsbo.kommonitor.datamanagement.auth.provider.scoped.GroupScopedAuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.api.impl.georesources.GeoresourcesMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.*;
@@ -55,6 +57,7 @@ public class PrivateResultAccess {
     private void release(LockContext value){locks.remove();try{try(var s=value.connection.createStatement()){s.execute("SELECT pg_advisory_unlock"+(value.exclusive?"":"_shared")+"(17321,7001)");}}catch(Exception e){throw PrivateResultWire.error(503);}finally{try{value.connection.close();}catch(Exception e){throw PrivateResultWire.error(503);}}}
     public Lease readLock(){try{return lock(false);}catch(Exception e){throw PrivateResultWire.error(404);}}
     public Lease writeLock(){return lock(true);}
+    void requireWriteLock(){var current=locks.get();if(current==null||!current.exclusive)throw PrivateResultWire.error(409);verifyLock(current);}
     private Lease lock(boolean exclusive) {
         LockContext current=locks.get();
         if(current!=null){if(exclusive&&!current.exclusive)throw PrivateResultWire.error(409);current.users++;return new Lease(current);}
@@ -138,13 +141,104 @@ public class PrivateResultAccess {
         if(join.getWmsUrl()!=null || join.getWfsUrl()!=null)throw PrivateResultWire.error(404);
         if(db.queryForObject("SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=current_schema() AND c.relname=? AND c.relkind='v'",Integer.class,join.getIndicatorViewTableName())!=1)throw PrivateResultWire.error(404);
     }
+    private void requireSourceActive(IndicatorSpatialUnitJoinEntity join,Map<String,Object> guard,Traversal traversal) {
+        if("ACTIVE".equals(guard.get("state"))){requireActive(join,guard);return;}
+        var target=traversal.maintenance.stream().filter(t->t.indicator().equals(join.getIndicatorMetadataId())&&t.spatial().equals(join.getSpatialUnitId())).findFirst().orElseThrow(()->PrivateResultWire.error(404));
+        requireMaintenance(target,traversal.ticket);
+        if(!target.join().equals(join.getEntryId())||join.getWmsUrl()!=null||join.getWfsUrl()!=null)throw PrivateResultWire.error(404);
+    }
+    void requireMaintenance(PrivateResultTransactions.MaintenanceTarget target,UUID ticket) {
+        requireWriteLock();var g=guard(target.indicator(),target.spatial());
+        if(g==null||!"BLOCKED".equals(g.get("state"))||!PrivateResultTransactions.SPATIAL_MAINTENANCE.equals(g.get("error_code"))
+                ||!target.join().equals(g.get("join_entry_id"))||target.generation()!=((Number)g.get("generation")).longValue()
+                ||!target.revision().equals(g.get("pending_revision"))||!Objects.equals(ticket,g.get("pending_write_id")))throw PrivateResultWire.error(409);
+    }
+    void requireMaintenanceSources(JsonNode manifest,AuthInfoProvider provider,List<PrivateResultTransactions.MaintenanceTarget> targets,UUID ticket) {
+        requireWriteLock();var traversal=new Traversal();traversal.maintenance=List.copyOf(targets);traversal.ticket=Objects.requireNonNull(ticket);
+        try{checkSources(manifest,provider,traversal,0);}catch(Exception e){throw PrivateResultWire.error(403);}
+    }
+
+    record MaintenanceSelection(List<PrivateResultTransactions.MaintenanceTarget> targets,Set<UUID> referenceGrants){}
+    /** Walk every stored root through its historical revisions, never today's replacement
+     * graph. Missing attribution aborts discovery before any guard is changed. */
+    MaintenanceSelection maintenanceSelection(String changed,AuthInfoProvider actor) {
+        requireWriteLock();var targets=new ArrayList<PrivateResultTransactions.MaintenanceTarget>();var relevant=new HashSet<UUID>();
+        var snapshot=SpatialAccessFilter.snapshot(grants);
+        Set<String> changedGrants=new HashSet<>();
+        for(var g:grants.findAll())if(g.getReferenceSpatialUnitId()!=null&&(changed.equals(g.getReferenceSpatialUnitId())||changed.equals(g.getSpatialUnitId())))changedGrants.add(g.getId().toString());
+        try {
+            for(var root:db.queryForList("SELECT * FROM b3_private_result_guard ORDER BY indicator_id,spatial_unit_id")) {
+                String id=root.get("indicator_id").toString(),spatial=root.get("spatial_unit_id").toString();
+                Object revision="ACTIVE".equals(root.get("state"))?root.get("active_revision"):root.get("pending_revision");
+                if(revision==null)throw PrivateResultWire.error(409);
+                var manifest=revision(revision,id,spatial,((Number)root.get("generation")).longValue());
+                var join=joins.findByIndicatorMetadataIdAndSpatialUnitId(id,spatial);
+                if(join==null||!Objects.equals(join.getEntryId(),root.get("join_entry_id")))throw PrivateResultWire.error(409);
+                var audiences=new ArrayList<AuthInfoProvider>();audiences.add(actor);
+                for(String group:PrivateResultWriteCoordinator.audienceGroups(join))audiences.add(new GroupScopedAuthInfoProvider(group));
+                var used=new HashSet<String>();
+                boolean affected=changed.equals(spatial)|referenceDependency(join,spatial,null,audiences,snapshot,changedGrants,used);
+                affected|=maintenanceDependency(id,spatial,revision.toString(),manifest,changed,audiences,snapshot,changedGrants,used,new HashSet<>(),new HashSet<>(),0);
+                if(affected) {
+                    if(!"ACTIVE".equals(root.get("state")))throw PrivateResultWire.error(409);
+                    requireActive(join,root);
+                    for(var audience:audiences)requireSources(manifest,audience);
+                    targets.add(new PrivateResultTransactions.MaintenanceTarget(id,spatial,join.getEntryId(),((Number)root.get("generation")).longValue(),(UUID)revision));
+                    used.forEach(g->relevant.add(UUID.fromString(g)));
+                }
+            }
+            return new MaintenanceSelection(List.copyOf(targets),Set.copyOf(relevant));
+        }catch(Exception e){throw PrivateResultWire.error(409);}
+    }
+    private boolean maintenanceDependency(String id,String spatial,String revision,JsonNode manifest,String changed,List<AuthInfoProvider> audiences,
+            List<SpatialAccessResolver.Grant> snapshot,Set<String> changedGrants,Set<String> used,Set<String> stack,Set<String> visited,int depth) {
+        String key=id+"/"+spatial+"/"+revision;
+        if(depth>16||stack.contains(key)||visited.size()>=256)throw PrivateResultWire.error(409);
+        if(!visited.add(key))return false;
+        stack.add(key);boolean affected=false;
+        for(JsonNode time:manifest.path("targetTimes"))for(JsonNode input:time.path("sources")) {
+            String type=input.path("resourceType").asText(),sourceId=input.path("resourceId").asText(),level=input.path("spatialUnitId").isNull()?null:input.path("spatialUnitId").asText();
+            RestrictedEntity rights;
+            if("PROCESS_SCRIPT".equals(type))continue;
+            if("INDICATOR".equals(type)) {
+                var join=joins.findByIndicatorMetadataIdAndSpatialUnitId(sourceId,level);
+                if(join==null||!join.getEntryId().equals(input.path("sourceJoinId").asText()))throw PrivateResultWire.error(409);
+                rights=join;
+                if(guard(sourceId,level)!=null) {
+                    if(input.path("privateResultRevision").isNull()||input.path("privateResultGeneration").isNull())throw PrivateResultWire.error(409);
+                    String historical=input.path("privateResultRevision").asText();
+                    var old=revision(historical,sourceId,level,input.path("privateResultGeneration").asLong());
+                    affected|=maintenanceDependency(sourceId,level,historical,old,changed,audiences,snapshot,changedGrants,used,stack,visited,depth+1);
+                }else if(!input.path("privateResultRevision").isNull())throw PrivateResultWire.error(409);
+            } else if("SPATIAL_UNIT".equals(type)) {
+                if(!sourceId.equals(level))throw PrivateResultWire.error(409);rights=units.findByDatasetId(sourceId);
+            } else if("GEORESOURCE".equals(type)) {
+                rights=georesources.findByDatasetId(sourceId);
+                var levels=db.queryForList("SELECT spatial_unit_id FROM b3_georesource_spatial_binding WHERE georesource_id=?",String.class,sourceId);
+                if(levels.size()>1||!Objects.equals(levels.isEmpty()?null:levels.get(0),level))throw PrivateResultWire.error(409);
+            } else throw PrivateResultWire.error(409);
+            if(rights==null)throw PrivateResultWire.error(409);
+            affected|=changed.equals(level);
+            affected|=referenceDependency(rights,level,"GEORESOURCE".equals(type)?sourceId:null,audiences,snapshot,changedGrants,used);
+        }
+        stack.remove(key);return affected;
+    }
+    private boolean referenceDependency(RestrictedEntity rights,String spatial,String geo,List<AuthInfoProvider> audiences,List<SpatialAccessResolver.Grant> snapshot,Set<String> changedGrants,Set<String> used) {
+        boolean result=false;var resolver=new SpatialAccessResolver();
+        for(var audience:audiences) {
+            var read=audience==null?new SpatialAccessResolver.ReadAccess(Boolean.TRUE.equals(rights.isPublic()),true):SpatialAccessResolver.ReadAccess.fromProvider(rights,audience);
+            var resolution=geo==null?resolver.resolve(spatial,rights,audience,read,snapshot):resolver.resolveGeoresource((de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataGeoresourcesEntity)rights,audience,read,snapshot);
+            for(String grant:resolution.contributingGrantIds())if(changedGrants.contains(grant)){used.add(grant);result=true;}
+        }
+        return result;
+    }
     public JsonNode revision(Object id,String indicator,String spatial,Long generation) {
         var rows=db.queryForList("SELECT manifest::text,manifest_digest,generation FROM b3_private_result_revision WHERE id=?::uuid AND indicator_id=? AND spatial_unit_id=?",id.toString(),indicator,spatial);
         if(rows.size()!=1 || (generation!=null&&((Number)rows.get(0).get("generation")).longValue()!=generation))throw PrivateResultWire.error(404);
         try{var manifest=PrivateResultWire.JSON.readTree((String)rows.get(0).get("manifest"));wireValidator.validateManifest(manifest);if(!PrivateResultWire.digest(manifest).equals(rows.get(0).get("manifest_digest")))throw PrivateResultWire.error(404);return manifest;}
         catch(Exception e){throw PrivateResultWire.error(404);}
     }
-    private static class Traversal {Set<String> stack=new HashSet<>(),visited=new HashSet<>();int records;}
+    private static class Traversal {Set<String> stack=new HashSet<>(),visited=new HashSet<>();int records;List<PrivateResultTransactions.MaintenanceTarget> maintenance=List.of();UUID ticket;}
     private void traverse(String indicator,String spatial,String revision,JsonNode manifest,AuthInfoProvider provider,Traversal t,int depth) throws Exception {
         String key=indicator+"/"+spatial+"/"+revision;
         if(depth>16 || t.stack.contains(key))throw PrivateResultWire.error(404);
@@ -171,7 +265,7 @@ public class PrivateResultAccess {
                 table=join.getIndicatorViewTableName();filter=SpatialAccessFilter.ids(SpatialAccessFilter.indicator(join,provider,SpatialAccessFilter.snapshot(grants)));
                 var marked=guard(id,join.getSpatialUnitId());
                 if(marked!=null) {
-                    requireActive(join,marked);
+                    requireSourceActive(join,marked,traversal);
                     if(input.path("privateResultRevision").isNull() || input.path("privateResultGeneration").isNull())throw PrivateResultWire.error(404);
                     var historical=revision(input.path("privateResultRevision").asText(),id,join.getSpatialUnitId(),input.path("privateResultGeneration").asLong());
                     traverse(id,join.getSpatialUnitId(),input.path("privateResultRevision").asText(),historical,provider,traversal,depth+1);
