@@ -422,6 +422,9 @@ public class SpatialUnitsController extends BasePathController implements Spatia
 			spatialUnitId = spatialUnitsManager.updateMetadata(metadata, spatialUnitId);
 			lastModManager.updateLastDatabaseModificationSpatialUnits();
 		} catch (Exception e1) {
+			if (e1 instanceof de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.PrivateResultException) {
+				return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);
+			}
 			return ApiUtils.createResponseEntityFromException(e1);
 
 		}

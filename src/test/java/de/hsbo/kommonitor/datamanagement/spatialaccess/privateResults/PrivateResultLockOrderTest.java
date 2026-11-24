@@ -240,7 +240,9 @@ class PrivateResultLockOrderTest {
                     case 0 -> spatial.deleteAllSpatialUnitFeaturesByDatasetById("b3-circle");
                     case 1 -> spatial.deleteSpatialUnitDatasetById("b3-circle");
                     case 2 -> spatial.updateFeatures(new SpatialUnitPUTInputType(),"b3-circle");
-                    case 3 -> spatial.updateMetadata(new SpatialUnitPATCHInputType(),"b3-circle");
+                    case 3 -> spatial.updateMetadata(new SpatialUnitPATCHInputType("Synthetic circle",
+                            new CommonMetadataType("contact","source","description",CommonMetadataType.UpdateIntervalEnum.YEARLY)
+                                    .sridEPSG(java.math.BigDecimal.valueOf(3857))),"b3-circle");
                     case 4 -> spatial.deleteSingleSpatialUnitFeatureRecordsByFeatureId("b3-circle","SR1");
                     case 5 -> spatial.deleteSingleSpatialUnitFeatureRecordByRecordId("b3-circle","SR1","1");
                     case 6 -> spatial.updateFeatureRecordByRecordId("{}","b3-circle","SR1","1");

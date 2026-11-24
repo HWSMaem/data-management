@@ -406,7 +406,6 @@ public class IndicatorsManager {
 
     public void updateJoinedSpatialUnitName(String spatialUnitId, String newName) {
         try(var privateResultLease=privateResults.writeLock()) {
-        privateResults.rejectSpatialMutation(spatialUnitId);
     	List<IndicatorSpatialUnitJoinEntity> affectedIndicatorEntries = indicatorsSpatialUnitsRepo.findBySpatialUnitId(spatialUnitId);
 
         for (IndicatorSpatialUnitJoinEntity affectedIndicatorEntry : affectedIndicatorEntries) {
@@ -417,8 +416,8 @@ public class IndicatorsManager {
         // flush all changes to database
         indicatorsSpatialUnitsRepo.saveAllAndFlush(affectedIndicatorEntries);
 
-        // recreate all views due to changes for spatialUnit
-        recreateAllViewsForSpatialUnitById(spatialUnitId);
+        // Views bind the stable spatialUnitId and feature table, not this display
+        // name. Name maintenance must not recreate private-result views.
 
         lastModManager.updateLastDatabaseModificationIndicators();
 

@@ -502,10 +502,19 @@ public class SpatialUnitsManager {
         spatialAccessLocks.acquireGlobal();
         spatialAccessLocks.lockTargetRow(spatialUnitId);
         try(var privateResultLease=privateResults.writeLock()) {
-        privateResults.rejectSpatialMutation(spatialUnitId);
         logger.info("Trying to update spatialUnit metadata for datasetId '{}'", spatialUnitId);
         if (spatialUnitsMetadataRepo.existsByDatasetId(spatialUnitId)) {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
+
+            // Only an effective CRS change alters the stored structural binding.
+            // Description and display-name maintenance retain the existing r7 lease
+            // without blocking or rebuilding a private materialized result.
+            BigDecimal requestedSrid = metadata.getMetadata().getSridEPSG();
+            boolean crsChanged = requestedSrid != null && requestedSrid.intValue() != metadataEntity.getSridEpsg();
+            if (crsChanged) {
+                privateResults.rejectSpatialMutation(spatialUnitId);
+            }
+            String previousName = metadataEntity.getDatasetName();
 
             /*
              * call DB tool to update features
@@ -513,6 +522,11 @@ public class SpatialUnitsManager {
             updateMetadata(metadata, metadataEntity);
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
+            // Preserve the preexisting unguarded mixed CRS/name update path.
+            // The display-name helper itself has no structural responsibility.
+            if (crsChanged && !java.util.Objects.equals(previousName, metadataEntity.getDatasetName())) {
+                indicatorsManager.recreateAllViewsForSpatialUnitById(spatialUnitId);
+            }
             return spatialUnitId;
         } else {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Update request has no effect.", spatialUnitId);
@@ -570,7 +584,9 @@ public class SpatialUnitsManager {
         if (lastUpdate == null)
             lastUpdate = java.util.Calendar.getInstance().getTime();
         entity.setLastUpdate(lastUpdate);
-        entity.setSridEpsg(genericMetadata.getSridEPSG().intValue());
+        if (genericMetadata.getSridEPSG() != null) {
+            entity.setSridEpsg(genericMetadata.getSridEPSG().intValue());
+        }
         entity.setUpdateIntervall(genericMetadata.getUpdateInterval());
 
         entity.setOutlineLayer(metadata.getIsOutlineLayer());
