@@ -71,7 +71,8 @@ public class OrganizationalUnitController extends BasePathController implements 
 
     @Override
     @PreAuthorize("isAuthorizedForOrganization(#organizationalUnitId)")
-    public ResponseEntity<OrganizationalUnitOverviewType> getOrganizationalUnitById(String organizationalUnitId) {
+    public ResponseEntity<OrganizationalUnitOverviewType> getOrganizationalUnitById(
+            @P("organizationalUnitId") String organizationalUnitId) {
         LOG.debug("Received request to get organizationalUnit with id '{}'", organizationalUnitId);
 
         AuthInfoProvider authInfo = authInfoProviderFactory.createAuthInfoProvider();
