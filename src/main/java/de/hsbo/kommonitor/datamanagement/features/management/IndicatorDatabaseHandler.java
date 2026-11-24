@@ -854,17 +854,19 @@ public class IndicatorDatabaseHandler {
     }
 
     public static FeatureCollection getValidIndicatorFeatures(String featureViewName, DataStore dataStore, BigDecimal year, BigDecimal month, BigDecimal day, String simplifyGeometries, FeatureFilter access) throws IOException, CQLException {
+		FeatureCollection features = getRawValidIndicatorFeatures(featureViewName, dataStore, year, month, day, access);
+		return SpatialFeatureDatabaseHandler.prepareReadFeatures(features, simplifyGeometries, access);
+	}
+
+    /** The same dated database read, before converters can collapse shared view fids. */
+    public static FeatureCollection getRawValidIndicatorFeatures(String featureViewName, DataStore dataStore, BigDecimal year, BigDecimal month, BigDecimal day, FeatureFilter access) throws IOException, CQLException {
 		SimpleFeatureSource featureSource = dataStore.getFeatureSource(featureViewName);
 		Calendar cal = Calendar.getInstance();
 		// -1 in month, as month is 0-based
 		cal.set(year.intValue(), month.intValue() - 1, day.intValue());
 		Date date = cal.getTime();
 
-		FeatureCollection features = fetchFeaturesForDate(featureSource, date, access);
-
-		features = SpatialFeatureDatabaseHandler.prepareReadFeatures(features, simplifyGeometries, access);
-
-		return features;
+		return fetchFeaturesForDate(featureSource, date, access);
 	}
 
 	public static String getValidFeatures(String featureViewName, BigDecimal year, BigDecimal month, BigDecimal day, String simplifyGeometries) throws Exception {

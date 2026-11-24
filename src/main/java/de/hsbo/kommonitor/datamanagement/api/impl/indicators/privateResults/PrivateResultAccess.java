@@ -194,34 +194,61 @@ public class PrivateResultAccess {
                 table=geo.getDbTableName();filter=SpatialAccessFilter.georesource(geo,provider,grants,units,date);
             } else throw PrivateResultWire.error(404);
             if("RESOURCE".equals(input.path("selector").path("type").asText()))continue;
-            // Indicator views share a value fid across geometry intervals. Bind the
-            // original interval before the normal converters can de-duplicate that fid.
-            // Current spatial authorization remains part of every bound selection.
+            // Index raw identities before conversion can collapse shared indicator
+            // fids. Reads are per source, independent of the number of used records.
+            var originals=new HashMap<OriginalRecord,Integer>();
+            for(JsonNode used:input.path("usedRecords")) {
+                if(++traversal.records>100000 || used.path("recordId").isNull() || used.path("validStartDate").isNull())throw PrivateResultWire.error(404);
+                originals.put(originalRecord(used,table),0);
+            }
             var store=DatabaseHelperUtil.getPostGisDataStore();
             try {
                 var featureSource=store.getFeatureSource(table);
-                var ff=new org.geotools.filter.FilterFactoryImpl();
+                if(originals.isEmpty())continue;
+                var selected=new HashMap<OriginalRecord,org.geotools.api.feature.simple.SimpleFeature>();
+                try(var rows=featureSource.getFeatures(filter.predicate()).features()) {
+                    while(rows.hasNext()) {
+                        var row=rows.next();var key=originalRecord(row);
+                        if(originals.containsKey(key)) {
+                            originals.compute(key,(k,count)->count+1);
+                            if(date==null)selected.put(key,org.geotools.feature.simple.SimpleFeatureBuilder.copy(row));
+                        }
+                    }
+                }
+                if(originals.values().stream().anyMatch(count->count!=1))throw PrivateResultWire.error(404);
+                if(date!=null) {
+                    // Keep each actual handler's SQL temporal literals and closing-day
+                    // policy. Uniqueness above deliberately includes all intervals.
+                    var dated="INDICATOR".equals(type)
+                            ?IndicatorDatabaseHandler.getRawValidIndicatorFeatures(table,store,java.math.BigDecimal.valueOf(date.getYear()),java.math.BigDecimal.valueOf(date.getMonthValue()),java.math.BigDecimal.valueOf(date.getDayOfMonth()),filter)
+                            :SpatialFeatureDatabaseHandler.fetchFeaturesForDate(featureSource,java.sql.Date.valueOf(date),filter);
+                    try(var rows=dated.features()) {
+                        while(rows.hasNext()) {
+                            var row=(org.geotools.api.feature.simple.SimpleFeature)rows.next();var key=originalRecord(row);
+                            if(originals.containsKey(key))selected.put(key,org.geotools.feature.simple.SimpleFeatureBuilder.copy(row));
+                        }
+                    }
+                }
                 for(JsonNode used:input.path("usedRecords")) {
-                    if(++traversal.records>100000 || used.path("recordId").isNull() || used.path("validStartDate").isNull())throw PrivateResultWire.error(404);
-                    String record=used.path("recordId").asText();
-                    var identity=ff.and(ff.equals(ff.property("ID"),ff.literal(used.path("featureId").asText())),
-                            ff.equals(ff.property("validStartDate"),ff.literal(java.sql.Date.valueOf(used.path("validStartDate").asText()))));
-                    var recordFilter=FeatureFilter.records(Set.of(record.contains(".")?record:table+"."+record));
-                    var bound=new FeatureFilter(true,filter.featureIds(),ff.and(filter.predicate(),ff.and(identity,recordFilter.predicate())));
-                    // Count before conversion: an ambiguous origin is never evidence
-                    // merely because a collection happened to keep one duplicate fid.
-                    if(featureSource.getFeatures(bound.predicate()).size()!=1)throw PrivateResultWire.error(404);
-                    String json;
-                    if("INDICATOR".equals(type)) {
-                        json=json(date==null?IndicatorDatabaseHandler.getIndicatorsFeatures(table,store,"original",bound)
-                                :IndicatorDatabaseHandler.getValidIndicatorFeatures(table,store,java.math.BigDecimal.valueOf(date.getYear()),java.math.BigDecimal.valueOf(date.getMonthValue()),java.math.BigDecimal.valueOf(date.getDayOfMonth()),"original",bound));
-                    } else json=date==null?SpatialFeatureDatabaseHandler.getAllFeatures(table,"original",bound)
-                            :SpatialFeatureDatabaseHandler.getValidFeatures(java.sql.Date.valueOf(date),table,"original",bound);
-                    JsonNode rows=PrivateResultWire.JSON.readTree(json).path("features");
+                    var row=selected.get(originalRecord(used,table));
+                    if(row==null)throw PrivateResultWire.error(404);
+                    var singleton=new org.geotools.data.collection.ListFeatureCollection(row.getFeatureType(),List.of(row));
+                    JsonNode rows=PrivateResultWire.JSON.readTree(json(SpatialFeatureDatabaseHandler.prepareReadFeatures(singleton,"original",filter))).path("features");
                     if(rows.size()!=1 || !matchesRecord(used,rows.get(0),input,date))throw PrivateResultWire.error(404);
                 }
             } finally {store.dispose();}
         }
+    }
+    private record OriginalRecord(String featureId,String recordId,LocalDate start) {}
+    private OriginalRecord originalRecord(JsonNode used,String table) {
+        String record=used.path("recordId").asText();
+        return new OriginalRecord(used.path("featureId").asText(),record.contains(".")?record:table+"."+record,LocalDate.parse(used.path("validStartDate").asText()));
+    }
+    private OriginalRecord originalRecord(org.geotools.api.feature.simple.SimpleFeature row) {
+        Object start=row.getAttribute("validStartDate");
+        LocalDate date=start instanceof java.util.Date value?de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil.toLocalDate(value)
+                :start instanceof LocalDate value?value:null;
+        return new OriginalRecord(Objects.toString(row.getAttribute("ID"),null),row.getID(),date);
     }
     private boolean matchesRecord(JsonNode used,JsonNode feature,JsonNode input,LocalDate date) {
         JsonNode p=feature.path("properties");String id=used.path("featureId").asText();

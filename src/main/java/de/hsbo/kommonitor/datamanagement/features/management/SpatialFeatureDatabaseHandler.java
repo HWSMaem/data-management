@@ -847,7 +847,8 @@ public class SpatialFeatureDatabaseHandler {
         return fetchFeaturesForDate(featureSource, date, FeatureFilter.unrestricted());
     }
 
-    private static FeatureCollection fetchFeaturesForDate(SimpleFeatureSource featureSource, Date date, FeatureFilter access)
+    /** Authorized dated rows before date/geometry conversion and fid de-duplication. */
+    public static FeatureCollection fetchFeaturesForDate(SimpleFeatureSource featureSource, Date date, FeatureFilter access)
             throws CQLException, IOException {
         // fetch all features from table where startDate <= date and (endDate >=
         // date || endDate = null)
