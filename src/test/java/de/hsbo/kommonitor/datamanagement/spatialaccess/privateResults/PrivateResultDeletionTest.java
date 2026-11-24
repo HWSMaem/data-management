@@ -82,6 +82,7 @@ class PrivateResultDeletionTest {
             assertEquals(503,invoke(commands,delete,explicit).path("status").asInt());
             assertEquals(2,count(h,"SELECT count(*) FROM b3_private_result_guard WHERE state='BLOCKED' AND error_code='DELETE_PREPARED'"));
             assertEquals(3,count(h,"SELECT count(*) FROM b3_private_result_revision"));
+            assertEquals(0,count(h,"SELECT count(*) FROM b3_private_result_catalog_cleanup"));
             assertEquals(2,count(h,"SELECT count(*) FROM indicatorspatialunits WHERE indicatormetadataid IN ('B','N')"));
             for(var target:plan.path("targets")) {
                 assertTrue(tableExists(h,target.path("storage").path("view").asText()));
@@ -111,6 +112,24 @@ class PrivateResultDeletionTest {
             assertTrue(tableExists(h,"b3_population_VALUES"));
             assertTrue(tableExists(h,"b3_circle_features"));
             assertEquals(2,count(h,"SELECT count(*) FROM metadataindicators WHERE datasetid IN ('B','N')"));
+
+            String view=result.path("deletion").path("catalogPending").get(0).path("view").asText();
+            var cleanup=header("cleanup-delete-catalog").put("planDigest",retry.path("digest").asText());
+            assertEquals(1,count(h,"SELECT count(*) FROM b3_private_result_catalog_cleanup"));
+            var nextProcess=command(h,catalog,proof);
+            String quotedView="\"" + view.replace("\"","\"\"") + "\"";
+            sql(h,"CREATE TABLE public."+quotedView+" (id integer)");
+            assertEquals(503,invoke(nextProcess,cleanup,null).path("status").asInt());
+            verify(catalog,times(1)).removeVerifiedPrivateResult(view,"N","b3-circle");
+            sql(h,"DROP TABLE public."+quotedView);
+
+            doNothing().when(catalog).removeVerifiedPrivateResult(view,"N","b3-circle");
+            var completed=invoke(nextProcess,cleanup,null);
+            assertEquals(200,completed.path("status").asInt(),completed.toString());
+            assertEquals(0,completed.path("catalogPending").size());
+            assertEquals(0,count(h,"SELECT count(*) FROM b3_private_result_catalog_cleanup"));
+            assertEquals(200,invoke(nextProcess,cleanup,null).path("status").asInt());
+            verify(catalog,times(2)).removeVerifiedPrivateResult(view,"N","b3-circle");
         }
     }
 

@@ -69,4 +69,29 @@ ALTER TABLE indicatorspatialunits DROP CONSTRAINT b3_private_join_identity;
             ]]></sql>
         </rollback>
     </changeSet>
+    <changeSet id="b3-private-result-catalog-cleanup-1" author="kommonitor" dbms="postgresql">
+        <sql><![CDATA[
+CREATE TABLE b3_private_result_catalog_cleanup (
+    plan_digest CHAR(64) NOT NULL CHECK (plan_digest ~ '^[0-9a-f]{64}$'),
+    root_indicator_id TEXT NOT NULL,
+    root_spatial_unit_id TEXT NOT NULL,
+    actor_subject TEXT NOT NULL,
+    indicator_id TEXT NOT NULL,
+    spatial_unit_id TEXT NOT NULL,
+    view_name TEXT NOT NULL,
+    values_name TEXT NOT NULL,
+    PRIMARY KEY (plan_digest,indicator_id,spatial_unit_id)
+);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM b3_private_result_catalog_cleanup) THEN
+        RAISE EXCEPTION 'Private result rollback requires completed catalog cleanup';
+    END IF;
+END $$;
+DROP TABLE b3_private_result_catalog_cleanup;
+            ]]></sql>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

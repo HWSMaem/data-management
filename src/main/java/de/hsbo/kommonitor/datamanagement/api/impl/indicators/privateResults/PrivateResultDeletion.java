@@ -36,6 +36,7 @@ public class PrivateResultDeletion {
     public record Plan(String digest,List<Target> targets) {}
     public record CatalogTarget(Key key,String view) {}
     public record Result(boolean databaseCommitted,List<CatalogTarget> catalogPending) {}
+    private record CatalogWork(Key key,String view,String values) {}
     private record Revision(UUID id,Key key,long generation) {}
 
     private final PrivateResultAccess access;
@@ -93,20 +94,68 @@ public class PrivateResultDeletion {
                 for(var target:proposed.targets())requirePrepared(target,ticket);
                 for(var target:proposed.targets())removeStorage(target);
                 for(var target:proposed.targets())removeBindings(target,ticket);
+                for(var target:published)recordCatalogWork(root,actor.getSubject(),digest,target);
                 fence.requireCurrent();
                 lease.verify();
             });
         }
+        return new Result(true,cleanup(fence,root,actor.getSubject(),digest));
+    }
+
+    List<CatalogTarget> retryCatalog(PrivateResultRecoveryFence fence,Key root,String authorization,String digest) {
+        var actor=authentication.authenticateActor(authorization);
+        return cleanup(fence,root,actor.getSubject(),digest);
+    }
+
+    private void recordCatalogWork(Key root,String actor,String digest,Target target) {
+        requireCount(1,db.update("""
+                INSERT INTO b3_private_result_catalog_cleanup
+                (plan_digest,root_indicator_id,root_spatial_unit_id,actor_subject,indicator_id,spatial_unit_id,view_name,values_name)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,digest,root.indicatorId(),root.spatialUnitId(),actor,target.key().indicatorId(),target.key().spatialUnitId(),
+                target.storage().view(),target.storage().values()));
+    }
+
+    private List<CatalogTarget> cleanup(PrivateResultRecoveryFence fence,Key root,String actor,String digest) {
+        fence.requireCurrent();
+        var work=db.query("""
+                SELECT indicator_id,spatial_unit_id,view_name,values_name FROM b3_private_result_catalog_cleanup
+                WHERE plan_digest=? AND root_indicator_id=? AND root_spatial_unit_id=? AND actor_subject=?
+                ORDER BY indicator_id,spatial_unit_id
+                """,(row,n)->new CatalogWork(new Key(row.getString(1),row.getString(2)),row.getString(3),row.getString(4)),
+                digest,root.indicatorId(),root.spatialUnitId(),actor);
         var pending=new ArrayList<CatalogTarget>();
-        for(var target:published) {
+        for(var target:work) {
             try {
                 fence.requireCurrent();
-                catalog.removeVerifiedPrivateResult(target.storage().view(),target.key().indicatorId(),target.key().spatialUnitId());
+                requireDeleted(target);
+                catalog.removeVerifiedPrivateResult(target.view(),target.key().indicatorId(),target.key().spatialUnitId());
+                requireCount(1,db.update("""
+                        DELETE FROM b3_private_result_catalog_cleanup
+                        WHERE plan_digest=? AND root_indicator_id=? AND root_spatial_unit_id=? AND actor_subject=?
+                        AND indicator_id=? AND spatial_unit_id=? AND view_name=? AND values_name=?
+                        """,digest,root.indicatorId(),root.spatialUnitId(),actor,target.key().indicatorId(),
+                        target.key().spatialUnitId(),target.view(),target.values()));
             } catch(Exception failure) {
-                pending.add(new CatalogTarget(target.key(),target.storage().view()));
+                pending.add(new CatalogTarget(target.key(),target.view()));
             }
         }
-        return new Result(true,List.copyOf(pending));
+        return List.copyOf(pending);
+    }
+
+    private void requireDeleted(CatalogWork target) {
+        String indicator=target.key().indicatorId(), spatial=target.key().spatialUnitId();
+        boolean absent=Boolean.TRUE.equals(db.queryForObject("""
+                SELECT NOT EXISTS (SELECT 1 FROM b3_private_result_guard WHERE indicator_id=? AND spatial_unit_id=?)
+                   AND NOT EXISTS (SELECT 1 FROM b3_private_result_revision WHERE indicator_id=? AND spatial_unit_id=?)
+                   AND NOT EXISTS (SELECT 1 FROM indicatorspatialunits
+                                   WHERE (indicatormetadataid=? AND spatialunitid=?) OR indicatorvaluetablename IN (?,?))
+                   AND NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON c.relnamespace=n.oid
+                                   WHERE n.nspname='public' AND c.relname IN (?,?))
+                   AND NOT EXISTS (SELECT 1 FROM gt_pk_metadata WHERE table_schema='public' AND table_name IN (?,?))
+                """,Boolean.class,indicator,spatial,indicator,spatial,indicator,spatial,
+                target.view(),target.values(),target.view(),target.values(),target.view(),target.values()));
+        if(!absent)throw PrivateResultWire.error(409);
     }
 
     private static void requirePlan(Plan plan,String digest,Set<Key> expected) {

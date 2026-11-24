@@ -70,7 +70,7 @@ public class PrivateResultMaintenanceCommand {
         PrivateResultRecoveryFence.requireFields(header,switch(action) {
             case "prepare","plan-delete" -> PREPARE_FIELDS;
             case "finalize" -> FINALIZE_FIELDS;
-            case "delete" -> DELETE_FIELDS;
+            case "delete","cleanup-delete-catalog" -> DELETE_FIELDS;
             default -> throw PrivateResultWire.error(400);
         });
         var indicatorId=identifier(header,"indicatorId");
@@ -99,6 +99,13 @@ public class PrivateResultMaintenanceCommand {
                 var result=deletion.delete(fence(),new PrivateResultDeletion.Key(indicatorId,spatialId),actor,digest,expected);
                 response.set("deletion",PrivateResultWire.JSON.valueToTree(result));
                 if(!result.catalogPending().isEmpty())response.put("status",503);
+            }
+            case "cleanup-delete-catalog" -> {
+                String digest=PrivateResultRecoveryFence.text(header,"planDigest");
+                if(!digest.matches("[a-f0-9]{64}")||input.read()!=-1)throw PrivateResultWire.error(400);
+                var pending=deletion.retryCatalog(fence(),new PrivateResultDeletion.Key(indicatorId,spatialId),actor,digest);
+                response.set("catalogPending",PrivateResultWire.JSON.valueToTree(pending));
+                if(!pending.isEmpty())response.put("status",503);
             }
         }
     }
