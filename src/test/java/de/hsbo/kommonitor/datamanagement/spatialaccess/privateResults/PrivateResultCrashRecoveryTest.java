@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
+import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import de.hsbo.kommonitor.datamanagement.model.PermissionLevelType;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -16,6 +19,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class PrivateResultCrashRecoveryTest {
     private final ObjectMapper json=new ObjectMapper();
@@ -100,7 +104,21 @@ class PrivateResultCrashRecoveryTest {
                     assertEquals(replacement,guard(h).get("pending_write_id").toString());
                     s.executeUpdate("INSERT INTO b3_spatial_access_grant_feature VALUES ('11111111-1111-1111-1111-111111111111','SR2')");
                 }
+                var catalog=(OGCWebServiceManager)h.beans.get(OGCWebServiceManager.class);
+                var layer=new LogicalOgcResource(ResourceTypeEnum.INDICATOR,"N","b3-circle",false);
+                when(catalog.logicalPublicationEnabled()).thenReturn(true);
+                when(catalog.publishLogicalLayer(anyString(),anyString(),eq(layer),any())).thenAnswer(invocation->{
+                    assertEquals("ACTIVE",guard(h).get("state"));
+                    try(var connection=h.database.connection();var statement=connection.createStatement();
+                            var row=statement.executeQuery("SELECT pg_try_advisory_lock(17321,7001)")) {
+                        assertTrue(row.next()&&row.getBoolean(1),"Publication must follow physical lease release");
+                    }
+                    return true;
+                });
                 assertEquals(200,command(h,finalize,recovered).path("status").asInt());
+                verify(catalog).publishLogicalLayer(anyString(),anyString(),eq(layer),any());
+                clearInvocations(catalog);
+                when(catalog.logicalPublicationEnabled()).thenReturn(false);
                 generation++;assertEquals("ACTIVE",guard(h).get("state"));assertEquals(generation,((Number)guard(h).get("generation")).longValue());
                 new TransactionTemplate(h.transactions).execute(status->{
                     try {String result=((IndicatorsManager)h.beans.get(IndicatorsManager.class)).getValidIndicatorFeatures("N","b3-circle",java.math.BigDecimal.valueOf(2021),java.math.BigDecimal.ONE,java.math.BigDecimal.ONE,"original",h.provider);assertTrue(result.contains("100.0"));return null;}

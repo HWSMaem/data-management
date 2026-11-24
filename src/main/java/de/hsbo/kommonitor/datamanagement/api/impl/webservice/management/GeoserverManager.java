@@ -32,7 +32,7 @@ import it.geosolutions.geoserver.rest.GeoServerRESTPublisher;
 import it.geosolutions.geoserver.rest.GeoServerRESTReader;
 import it.geosolutions.geoserver.rest.encoder.GSLayerEncoder;
 import it.geosolutions.geoserver.rest.encoder.GSResourceEncoder.ProjectionPolicy;
-import it.geosolutions.geoserver.rest.encoder.datastore.GSPostGISDatastoreEncoder;
+import org.geotools.api.feature.simple.SimpleFeatureType;
 import it.geosolutions.geoserver.rest.encoder.feature.GSFeatureTypeEncoder;
 import it.geosolutions.geoserver.rest.manager.GeoServerRESTStoreManager;
 
@@ -52,78 +52,105 @@ public class GeoserverManager implements OGCWebServiceManager {
 
 //	private static Properties env = null;
 	
-	private static Environment env;
+	private final Environment env;
 	
 	public GeoserverManager(Environment environment) {
 		env = environment;
 	}
 
-	@Override
-	public boolean publishDbLayerAsOgcService(String dbTableName, String title, String defaultStyleName, ResourceTypeEnum resourceType)
-			throws Exception {
-		
-		if(Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))){
-			publishDBLayerInGeoserver(dbTableName, title, defaultStyleName, resourceType);
-			return true;
-		}
-		else{
-			logger.info("OGC service management will be skipped according to service configuration. No publishing/unpublishing of layers is possible.");
-			return false;
-		}
+    /** Old table-only callers cannot express a safe O1 identity. */
+    @Override
+    @Deprecated
+    public boolean publishDbLayerAsOgcService(String table, String title, String style, ResourceTypeEnum type) throws Exception {
+        if (!Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))) return false;
+        throw new IllegalStateException("OGC publication requires a logical resource and authoritative native schema");
+    }
 
-	}
+    @Override
+    public synchronized boolean publishLogicalLayer(String layer, String title, LogicalOgcResource resource,
+            SimpleFeatureType nativeSchema) throws Exception {
+        if (!logicalPublicationEnabled()) return false;
+        String base = env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL);
+        LogicalOgcPublisher.publish(initializeGeoserverRestManager(), base,
+                env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE), layer, title, resource, nativeSchema);
+        return true;
+    }
 
-	@Override
-	public boolean unpublishDbLayer(String dbTableName, ResourceTypeEnum resourceType) throws MalformedURLException {
-		
-		if(Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))){
-			GeoServerRESTManager geoserverManager = initializeGeoserverRestManager();
+    @Override
+    public boolean logicalPublicationEnabled() {
+        return Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION));
+    }
 
-			GeoServerRESTReader reader = geoserverManager.getReader();
-			GeoServerRESTPublisher publisher = geoserverManager.getPublisher();
+    @Override
+    public String getVerifiedLogicalLayerStyle(String layer, LogicalOgcResource resource) {
+        if (!logicalPublicationEnabled()) return null;
+        try {
+            String workspace = env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE);
+            String storeName = LogicalOgcPublisher.storeName(layer);
+            var reader = initializeGeoserverRestManager().getReader();
+            var store = reader.getDatastore(workspace, storeName);
+            if (store == null || !store.isEnabled()) return null;
+            var binding = store.getConnectionParameters();
+            if (!KommonitorHttpStoreEncoder.TYPE.equals(binding.get("dbtype"))
+                    || !layer.equals(binding.get("typeName"))
+                    || !resource.resourceType().name().equals(binding.get("resourceType"))
+                    || !resource.resourceId().equals(binding.get("resourceId"))
+                    || !java.util.Objects.equals(resource.spatialUnitId(), binding.get("spatialUnitId"))
+                    || !Boolean.toString(resource.publicResource()).equals(binding.get("publicResource"))
+                    || !env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL)
+                            .replaceAll("/+$", "").equals(binding.get("baseUrl"))) return null;
+            var catalogLayer = reader.getLayer(workspace, layer);
+            if (catalogLayer == null || !catalogLayer.getEnabled()) return null;
+            var feature = reader.getFeatureType(catalogLayer);
+            if (feature == null || !storeName.equals(feature.getStoreName())
+                    || !layer.equals(feature.getNativeName())) return null;
+            String style = catalogLayer.getDefaultStyle();
+            return style != null && java.util.Set.of("point", "line", "polygon").contains(style) ? style : null;
+        } catch (Exception unavailable) {
+            logger.debug("Verified OGC catalog metadata unavailable", unavailable);
+            return null;
+        }
+    }
 
-			String targetWorkspace = env.getProperty(GeoserverPropertiesConstants.WORKSPACE);
-			String targetDatastore = null;
-			String targetSchema = null;
-
-			switch (resourceType) {
-			case SPATIAL_UNIT:
-				targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_SPATIALUNITS);
-				targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_SPATIALUNITS);
-				break;
-			case GEORESOURCE:
-				targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_GEORESOURCES);
-				targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_GEORESOURCES);
-				break;
-			case INDICATOR:
-				targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_INDICATORS);
-				targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_INDICATORS);
-				break;
-
-			default:
-				targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_GEORESOURCES);
-				targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_GEORESOURCES);
-				break;
-			}
-			
-			if (reader.existsFeatureType(targetWorkspace, targetDatastore, dbTableName)) {
-				logger.info("Removing FeatureType '{}' on geoserver.", dbTableName);
-				publisher.unpublishFeatureType(targetWorkspace, targetDatastore, dbTableName);
-			}
-
-			if (reader.existsLayer(targetWorkspace, dbTableName)
-					|| (reader.getLayer(targetWorkspace, dbTableName) != null)) {
-				publisher.removeLayer(targetWorkspace, dbTableName);
-				logger.info("Removing Layer '{}' on geoserver", dbTableName);
-			}
-			return true;
-		}
-		else{
-			logger.info("OGC service management will be skipped according to service configuration. No publishing/unpublishing of layers is possible.");
-			return false;
-		}
-		
-	}
+    @Override
+    public synchronized boolean unpublishDbLayer(String layer, ResourceTypeEnum type) throws Exception {
+        if (!Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))) return false;
+        LogicalOgcResource.requireSegment(layer);
+        String workspace = env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE);
+        var manager = initializeGeoserverRestManager();
+        var reader = manager.getReader();
+        var publisher = manager.getPublisher();
+        if (!reader.existGeoserver()) throw new java.io.IOException("OGC catalog unavailable");
+        String store = LogicalOgcPublisher.storeName(layer);
+        var logicalStore = reader.getDatastore(workspace, store);
+        if (logicalStore != null) {
+            var parameters = logicalStore.getConnectionParameters();
+            if (!KommonitorHttpStoreEncoder.TYPE.equals(parameters.get("dbtype"))
+                    || !layer.equals(parameters.get("typeName")) || !type.name().equals(parameters.get("resourceType")))
+                throw new java.io.IOException("Conflicting OGC datastore binding");
+        } else {
+            // Remove a known legacy feature type only, never its shared category store.
+            String property = switch (type) {
+                case SPATIAL_UNIT -> GeoserverPropertiesConstants.DATASTORE_SPATIALUNITS;
+                case GEORESOURCE -> GeoserverPropertiesConstants.DATASTORE_GEORESOURCES;
+                case INDICATOR -> GeoserverPropertiesConstants.DATASTORE_INDICATORS;
+            };
+            store = env.getRequiredProperty(property);
+        }
+        var existingLayer = reader.getLayer(workspace, layer);
+        if (existingLayer != null) {
+            var feature = reader.getFeatureType(existingLayer);
+            if (feature == null || !store.equals(feature.getStoreName()))
+                throw new java.io.IOException("Conflicting OGC layer binding");
+            if (!publisher.removeLayer(workspace, layer)) throw new java.io.IOException("OGC layer removal failed");
+        }
+        if (reader.existsFeatureType(workspace, store, layer)
+                && !publisher.unpublishFeatureType(workspace, store, layer))
+            throw new java.io.IOException("OGC feature type removal failed");
+        if (logicalStore != null && !publisher.removeDatastore(workspace, store))
+            throw new java.io.IOException("OGC datastore removal failed");
+        return true;
+    }
 
 	@Override
 	public String getWmsUrl(String dbTableName) {
@@ -132,7 +159,7 @@ public class GeoserverManager implements OGCWebServiceManager {
 		if(Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))){
 			// example: http://localhost:8080/geoserver/kommonitor/SPATIAL_UNIT_5/ows?service=WMS&request=GetCapabilities
 			String targetWorkspace = env.getProperty(GeoserverPropertiesConstants.WORKSPACE);
-			String wmsUrl = env.getProperty(GeoserverPropertiesConstants.REST_URL) + "/" + targetWorkspace + "/"+ dbTableName + "/wms?service=WMS&request=GetCapabilities";
+			String wmsUrl = publicOgcBaseUrl() + "/" + targetWorkspace + "/"+ dbTableName + "/wms?service=WMS&request=GetCapabilities";
 			
 			logger.info("created WMS URL '{}' for dbTable '{}'", wmsUrl, dbTableName);
 			
@@ -150,7 +177,7 @@ public class GeoserverManager implements OGCWebServiceManager {
 		if(Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))){
 			// example: http://localhost:8080/geoserver/kommonitor/SPATIAL_UNIT_5/ows?service=WFS&request=GetCapabilities
 			String targetWorkspace = env.getProperty(GeoserverPropertiesConstants.WORKSPACE);
-			String wfsUrl = env.getProperty(GeoserverPropertiesConstants.REST_URL) + "/" + targetWorkspace + "/"+ dbTableName + "/wfs?service=WFS&request=GetCapabilities";
+			String wfsUrl = publicOgcBaseUrl() + "/" + targetWorkspace + "/"+ dbTableName + "/wfs?service=WFS&request=GetCapabilities";
 			
 			logger.info("created WFS URL '{}' for dbTable '{}'", wfsUrl, dbTableName);
 			
@@ -162,23 +189,19 @@ public class GeoserverManager implements OGCWebServiceManager {
 		}
 	}
 
-	@Override
-	public String getWcsUrl(String dbTableName) {
-		
-		if(Boolean.parseBoolean(env.getProperty(GeoserverPropertiesConstants.OGC_ENABLE_SERVICE_PUBLICATION))){
-			// example: http://localhost:8080/geoserver/kommonitor/SPATIAL_UNIT_5/ows?service=WCS&request=GetCapabilities
-			String targetWorkspace = env.getProperty(GeoserverPropertiesConstants.WORKSPACE);
-			String wcsUrl = env.getProperty(GeoserverPropertiesConstants.REST_URL) + "/" + targetWorkspace + "/"+ dbTableName + "/wcs?service=WCS&request=GetCapabilities";
-			
-			logger.info("created WCS URL '{}' for dbTable '{}'", wcsUrl, dbTableName);
-			
-			return wcsUrl;
-		}
-		else{
-			logger.info("OGC service management will be skipped according to service configuration. No OGC service layer can exist.");
-			return "";
-		}
-	}
+    @Override
+    public String getWcsUrl(String layer) {
+        // These resources are vector feature types, never WCS coverages.
+        return null;
+    }
+
+    private String publicOgcBaseUrl() {
+        String base = env.getProperty(GeoserverPropertiesConstants.OGC_PUBLIC_BASE_URL);
+        if (base == null || base.isBlank()) {
+            base = env.getRequiredProperty(GeoserverPropertiesConstants.REST_URL);
+        }
+        return base.replaceAll("/+$", "");
+    }
 
 //	private static void parseResourceFiles() throws IOException, FileNotFoundException {
 //
@@ -196,130 +219,17 @@ public class GeoserverManager implements OGCWebServiceManager {
 //		return props;
 //	}
 
-	private static GeoServerRESTManager initializeGeoserverRestManager() throws MalformedURLException {
+	private GeoServerRESTManager initializeGeoserverRestManager() throws MalformedURLException {
 		String RESTURL = env.getProperty(GeoserverPropertiesConstants.REST_URL);
 		String RESTUSER = env.getProperty(GeoserverPropertiesConstants.REST_USER);
 		String RESTPW = env.getProperty(GeoserverPropertiesConstants.REST_PASSWORD);
 		
-		logger.info("Initialize GeoserverRESTManager with URL='{}' and username='{}' and password='{}'", RESTURL, RESTUSER, RESTPW);
+		logger.debug("Initialize configured GeoServer REST manager");
 
 		GeoServerRESTManager geoserverManager = new GeoServerRESTManager(new URL(RESTURL), RESTUSER, RESTPW);
 		return geoserverManager;
 	}
 
-	private void publishDBLayerInGeoserver(String dbTableName, String title, String defaultStyleName, ResourceTypeEnum resourceType)
-			throws Exception {
-		GeoServerRESTManager geoserverManager = initializeGeoserverRestManager();
-
-		GeoServerRESTReader reader = geoserverManager.getReader();
-		GeoServerRESTPublisher publisher = geoserverManager.getPublisher();
-		GeoServerRESTStoreManager storeManager = geoserverManager.getStoreManager();
-
-		String targetWorkspace = env.getProperty(GeoserverPropertiesConstants.WORKSPACE);
-		String targetDatastore = null;
-		String targetSchema = null;
-
-		switch (resourceType) {
-		case SPATIAL_UNIT:
-			targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_SPATIALUNITS);
-			targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_SPATIALUNITS);
-			break;
-		case GEORESOURCE:
-			targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_GEORESOURCES);
-			targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_GEORESOURCES);
-			break;
-		case INDICATOR:
-			targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_INDICATORS);
-			targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_INDICATORS);
-			break;
-
-		default:
-			targetDatastore = env.getProperty(GeoserverPropertiesConstants.DATASTORE_GEORESOURCES);
-			targetSchema = env.getProperty(GeoserverPropertiesConstants.DB_SCHEMA_GEORESOURCES);
-			break;
-		}
-		
-		String targetEPSG = env.getProperty(GeoserverPropertiesConstants.EPSG_DEFAULT);
-
-		if (reader.existsFeatureType(targetWorkspace, targetDatastore, dbTableName)) {
-			logger.info("Removing FeatureType '{}' on geoserver.", dbTableName);
-			publisher.unpublishFeatureType(targetWorkspace, targetDatastore, dbTableName);
-		}
-
-		if (reader.existsLayer(targetWorkspace, dbTableName)
-				|| (reader.getLayer(targetWorkspace, dbTableName) != null)) {
-			publisher.removeLayer(targetWorkspace, dbTableName);
-			logger.info("Removing Layer '{}' on geoserver", dbTableName);
-		}
-
-		if (reader.existGeoserver()) {
-
-			if (reader.existsWorkspace(targetWorkspace)) {
-
-				if (reader.existsDatastore(targetWorkspace, targetDatastore)) {
-
-					logger.info("Publishing Layer '{}' on geoserver", dbTableName);
-
-					try {
-						publishLayerOnGeoserver(dbTableName, title, defaultStyleName, publisher, targetWorkspace, targetDatastore, targetEPSG);
-					} catch (Exception e) {
-						logger.error("Error while publishing layer to Geoserver.");
-						e.printStackTrace();
-						throw e;
-					}
-
-					logger.info("Layer should have been published as OGC service via geoserver!");
-				} else {
-					createNewDataStoreOnGeoserver(storeManager, targetWorkspace, targetDatastore,
-							targetSchema);
-
-					publishDBLayerInGeoserver(dbTableName, title, defaultStyleName, resourceType);
-				}
-			} else {
-				boolean created = publisher.createWorkspace(targetWorkspace);
-				if(!created)
-					throw new Exception("Error while creating workspace. Processing failed.");
-				
-				publishDBLayerInGeoserver(dbTableName, title, defaultStyleName, resourceType);
-			}
-		}
-	}
-
-	private static void publishLayerOnGeoserver(String relation_name, String title, String defaultStyleName, GeoServerRESTPublisher publisher,
-			String targetWorkspace, String targetDatastore, String targetEPSG) throws Exception {
-		GSFeatureTypeEncoder fte = new GSFeatureTypeEncoder();
-		fte.setProjectionPolicy(ProjectionPolicy.REPROJECT_TO_DECLARED);
-		fte.addKeyword(relation_name);
-		fte.setTitle(title);
-		fte.setName(relation_name);
-		fte.setSRS(targetEPSG);
-
-		final GSLayerEncoder layerEncoder = new GSLayerEncoder();
-		if (defaultStyleName != null)
-			layerEncoder.setDefaultStyle(targetWorkspace, defaultStyleName);
-
-		boolean ok = publisher.publishDBLayer(targetWorkspace, targetDatastore, fte, layerEncoder);
-		
-		if (!ok)
-			throw new Exception("Error while publishing layer to Geoserver.");
-	}
-
-	private static void createNewDataStoreOnGeoserver(GeoServerRESTStoreManager storeManager, String targetWorkspace,
-			String targetDatastore, String targetSchema) throws Exception {
-		GSPostGISDatastoreEncoder storeEncoder = new GSPostGISDatastoreEncoder(targetDatastore);
-		storeEncoder.setDatabase(env.getProperty(GeoserverPropertiesConstants.DB_DATABASE));
-		storeEncoder.setHost(env.getProperty(GeoserverPropertiesConstants.DB_HOST));
-		storeEncoder.setPort(Integer.parseInt(env.getProperty(GeoserverPropertiesConstants.DB_PORT)));
-		storeEncoder.setUser(env.getProperty(GeoserverPropertiesConstants.DB_USERNAME));
-		storeEncoder.setPassword(env.getProperty(GeoserverPropertiesConstants.DB_PASSWORD));
-		storeEncoder.setSchema(targetSchema);
-		// storeEncoder.setNamespace(dbProps.getProperty("kommonitor"));
-		logger.info("Creating new db store '{}' on geoserver" + storeEncoder);
-		boolean created = storeManager.create(targetWorkspace, storeEncoder);
-		
-		if(!created)
-			throw new Exception("Error while creating data store. Processing failed.");
-	}
 
 	@Override
 	public String createAndPublishStyle(String datasetTitle, FeatureCollection features,

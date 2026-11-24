@@ -8,6 +8,10 @@ import java.util.stream.Collectors;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.classification.CategoricalMappingItemEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.classification.DefaultClassificationMappingItemEntity;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
+import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
+import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import de.hsbo.kommonitor.datamanagement.model.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -29,6 +33,8 @@ import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
 @Component
 public class IndicatorsMapper {
     @Autowired private de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess privateResults;
+
+    @Autowired private OGCWebServiceManager ogcServiceManager;
 
     /** Preserve the established response shape without mutating persisted reference values. */
     public static void clearRegionalReferenceValues(IndicatorOverviewType output) {
@@ -55,6 +61,11 @@ public class IndicatorsMapper {
 
 	public List<IndicatorOverviewType> mapToSwaggerIndicators(
 			List<MetadataIndicatorsEntity> indicatorsMetadataEntity) {
+        return mapToSwaggerIndicators(indicatorsMetadataEntity, null);
+    }
+
+    List<IndicatorOverviewType> mapToSwaggerIndicators(List<MetadataIndicatorsEntity> indicatorsMetadataEntity,
+            AuthInfoProvider provider) {
 		List<IndicatorOverviewType> indicatorOverviews = new ArrayList<>(
                 indicatorsMetadataEntity.size());
 		
@@ -73,7 +84,7 @@ public class IndicatorsMapper {
 		for (MetadataIndicatorsEntity metadataIndicatorsEntity : indicatorsMetadataEntity) {
 
 			indicatorOverviews
-					.add(mapToSwaggerIndicator(metadataIndicatorsEntity, indicatorReferenceMap.get(metadataIndicatorsEntity.getDatasetId()), georesourceReferenceMap.get(metadataIndicatorsEntity.getDatasetId()), indicatorSpatialUnitEntitiesMap.get(metadataIndicatorsEntity.getDatasetId())));
+					.add(mapToSwaggerIndicator(metadataIndicatorsEntity, indicatorReferenceMap.get(metadataIndicatorsEntity.getDatasetId()), georesourceReferenceMap.get(metadataIndicatorsEntity.getDatasetId()), indicatorSpatialUnitEntitiesMap.get(metadataIndicatorsEntity.getDatasetId()), provider));
 		}
 		return indicatorOverviews;
 	}
@@ -146,6 +157,13 @@ public class IndicatorsMapper {
 
 	public IndicatorOverviewType mapToSwaggerIndicator(MetadataIndicatorsEntity indicatorsMetadataEntity,
 			List<IndicatorReferenceType> indicatorReferences, List<GeoresourceReferenceType> georesourcesReferences, List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnitEntities) {
+        return mapToSwaggerIndicator(indicatorsMetadataEntity, indicatorReferences, georesourcesReferences,
+                indicatorSpatialUnitEntities, null);
+    }
+
+    IndicatorOverviewType mapToSwaggerIndicator(MetadataIndicatorsEntity indicatorsMetadataEntity,
+            List<IndicatorReferenceType> indicatorReferences, List<GeoresourceReferenceType> georesourcesReferences,
+            List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnitEntities, AuthInfoProvider provider) {
 		IndicatorOverviewType indicatorOverviewType = new IndicatorOverviewType();
 
 		/*
@@ -216,7 +234,7 @@ public class IndicatorsMapper {
 		indicatorOverviewType
 				.setLowestSpatialUnitForComputation(indicatorsMetadataEntity.getLowestSpatialUnitForComputation());
 
-		indicatorOverviewType.setOgcServices(generateOgcServiceOverview(indicatorSpatialUnitEntities));
+		indicatorOverviewType.setOgcServices(generateOgcServiceOverview(indicatorSpatialUnitEntities, provider));
 
 		AbstractClassificationMappingType classification = extractClassificationMappingFromMetadata(indicatorsMetadataEntity);
 
@@ -328,7 +346,7 @@ public class IndicatorsMapper {
 	}
 
 	private List<OgcServicesType> generateOgcServiceOverview(
-			List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnitEntities) {
+			List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnitEntities, AuthInfoProvider provider) {
 		List<OgcServicesType> ogcServices = new ArrayList<>();
 
 		if  (indicatorSpatialUnitEntities == null) {
@@ -338,15 +356,42 @@ public class IndicatorsMapper {
 		for (IndicatorSpatialUnitJoinEntity entity : indicatorSpatialUnitEntities) {
 			OgcServicesType ogcServicesInstance = new OgcServicesType();
 			ogcServicesInstance.setSpatialUnit(entity.getSpatialUnitName());
-			ogcServicesInstance.setWfsUrl(entity.getWfsUrl());
-			ogcServicesInstance.setWmsUrl(entity.getWmsUrl());
-			ogcServicesInstance.setDefaultStyleName(entity.getDefaultStyleName());
+            if (privateResults.hasMarker(entity.getIndicatorMetadataId(), entity.getSpatialUnitId())) {
+                addProtectedOgcLinks(ogcServicesInstance, entity, provider);
+            } else {
+                ogcServicesInstance.setWfsUrl(entity.getWfsUrl());
+                ogcServicesInstance.setWmsUrl(entity.getWmsUrl());
+                ogcServicesInstance.setDefaultStyleName(entity.getDefaultStyleName());
+            }
 
 			ogcServices.add(ogcServicesInstance);
 		}
 
 		return ogcServices;
 	}
+
+    private void addProtectedOgcLinks(OgcServicesType output, IndicatorSpatialUnitJoinEntity join,
+            AuthInfoProvider provider) {
+        if (provider == null || !ogcServiceManager.logicalPublicationEnabled()) {
+            return;
+        }
+        try (var lease = privateResults.readLock()) {
+            if (privateResults.requireReadable(join, provider) == null) {
+                return;
+            }
+        } catch (de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.PrivateResultException denied) {
+            return;
+        }
+        var identity = new LogicalOgcResource(ResourceTypeEnum.INDICATOR, join.getIndicatorMetadataId(),
+                join.getSpatialUnitId(), false);
+        String layer = join.getIndicatorViewTableName();
+        String style = ogcServiceManager.getVerifiedLogicalLayerStyle(layer, identity);
+        if (style != null) {
+            output.setWmsUrl(ogcServiceManager.getWmsUrl(layer));
+            output.setWfsUrl(ogcServiceManager.getWfsUrl(layer));
+            output.setDefaultStyleName(style);
+        }
+    }
 
 	private List<IndicatorSpatialUnitJoinItem> getApplicableSpatialUnitsNames(
 			List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnits) {

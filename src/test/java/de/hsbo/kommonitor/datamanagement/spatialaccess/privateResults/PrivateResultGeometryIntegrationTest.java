@@ -66,7 +66,7 @@ class PrivateResultGeometryIntegrationTest {
             ok(h.putPrivate(h.privateBody("2021-01-01",0,811)));
             var units=manager(h);var access=(PrivateResultAccess)h.beans.get(PrivateResultAccess.class);var before=access.guard("N","b3-circle");
             var ogc=mock(OGCWebServiceManager.class);
-            when(ogc.publishDbLayerAsOgcService(any(),any(),any(),any())).thenAnswer(call->{
+            when(ogc.logicalPublicationEnabled()).thenAnswer(call->{
                 assertEquals("BLOCKED",db(h).queryForObject("SELECT state FROM b3_private_result_guard WHERE indicator_id='N'",String.class),"Prepare must already be durably visible after the independent feature commit");
                 assertEquals("SPATIAL_MAINTENANCE",db(h).queryForObject("SELECT error_code FROM b3_private_result_guard WHERE indicator_id='N'",String.class));return false;
             });
@@ -114,9 +114,9 @@ class PrivateResultGeometryIntegrationTest {
             var updater=new BoundaryAssignmentUpdater((BoundaryAssignmentTransactions)h.transactional(raw));
             ReflectionTestUtils.setField(units,"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(fault.equals("missing")?Map.of():Map.of("updater",updater)).getBeanProvider(BoundaryAssignmentUpdater.class));
             var ogc=mock(OGCWebServiceManager.class);
-            when(ogc.publishDbLayerAsOgcService(any(),any(),any(),any())).thenAnswer(call->{
+            when(ogc.logicalPublicationEnabled()).thenAnswer(call->{
                 assertEquals("BLOCKED",db(h).queryForObject("SELECT state FROM b3_private_result_guard WHERE indicator_id='N'",String.class));
-                if(fault.equals("ogc"))throw new IllegalStateException("G1 OGC failure");
+                if(fault.equals("ogc"))throw new IllegalStateException("G1 failure while preparing publication");
                 if(fault.equals("checked"))throw new java.io.IOException("G1 checked failure after actual feature commit");
                 if(fault.equals("revoked"))db(h).execute("DELETE FROM b3_spatial_access_grant_feature WHERE feature_id='SR1'");
                 if(fault.equals("stale"))db(h).execute("UPDATE b3_private_result_guard SET pending_write_id='99999999-9999-4999-8999-999999999999' WHERE indicator_id='N'");
@@ -193,7 +193,7 @@ class PrivateResultGeometryIntegrationTest {
             };
             ReflectionTestUtils.setField(units,"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("updater",updater)).getBeanProvider(BoundaryAssignmentUpdater.class));
             var ogc=mock(OGCWebServiceManager.class);
-            when(ogc.publishDbLayerAsOgcService(any(),any(),any(),any())).thenAnswer(call->{oldLeasePid.set(db(h).queryForObject("SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=17321 AND objid=7001 AND granted AND mode='ExclusiveLock'",Integer.class));inWriter.countDown();PrivateResultLockOrderTest.await(releaseWriter);return false;});
+            when(ogc.logicalPublicationEnabled()).thenAnswer(call->{oldLeasePid.set(db(h).queryForObject("SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=17321 AND objid=7001 AND granted AND mode='ExclusiveLock'",Integer.class));inWriter.countDown();PrivateResultLockOrderTest.await(releaseWriter);return false;});
             ReflectionTestUtils.setField(units,"ogcServiceManager",ogc);
             String original=geometry(h,"b3_circle_features","SR1");
             var write=workers.submit(()->{h.writerPrincipal();return units.updateFeatureRecordByRecordId(record("SR1","concurrent G1",original),"b3-circle","SR1","b3_circle_features.1");});

@@ -20,6 +20,7 @@ import java.util.GregorianCalendar;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -52,7 +53,9 @@ import de.hsbo.kommonitor.datamanagement.api.impl.metadata.references.ReferenceM
 import de.hsbo.kommonitor.datamanagement.api.impl.scripts.ScriptManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.SpatialUnitsMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
 import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProviderFactory;
 import de.hsbo.kommonitor.datamanagement.auth.token.TokenParserFactory;
@@ -170,36 +173,13 @@ public class IndicatorsManager {
             List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnits = indicatorsSpatialUnitsRepo
                     .findByIndicatorMetadataId(indicatorId);
 
-            for (IndicatorSpatialUnitJoinEntity indicatorSpatialUnitJoinEntity : indicatorSpatialUnits) {
-                if(privateResults.hasMarker(indicatorSpatialUnitJoinEntity.getIndicatorMetadataId(),indicatorSpatialUnitJoinEntity.getSpatialUnitId()))continue;
-
-                try {
-                    String datasetTitle = createTitleForWebService(indicatorSpatialUnitJoinEntity.getSpatialUnitName(),
-                            indicatorSpatialUnitJoinEntity.getIndicatorName());
-
-                    String styleName = publishStyleForWebServices(metadata.getDefaultClassificationMapping(),
-                            datasetTitle, metadataEntity, indicatorSpatialUnitJoinEntity);
-
-                    ogcServiceManager.publishDbLayerAsOgcService(
-                            indicatorSpatialUnitJoinEntity.getIndicatorViewTableName(), datasetTitle, styleName,
-                            ResourceTypeEnum.INDICATOR);
-
-                    List<String> allowedRoles = indicatorSpatialUnitJoinEntity.getPermissions().stream()
-                            .map(PermissionEntity::getPermissionId).collect(Collectors.toList());
-
-                    persistNamesOfIndicatorTablesAndServicesInJoinTable(indicatorId,
-                            metadataEntity.getDatasetName(),
-                            indicatorSpatialUnitJoinEntity.getSpatialUnitName(),
-                            indicatorSpatialUnitJoinEntity.getIndicatorViewTableName(),
-                            styleName,
-                            allowedRoles,
-                            indicatorSpatialUnitJoinEntity.getOwner().getOrganizationalUnitId(),
-                            Boolean.TRUE.equals(indicatorSpatialUnitJoinEntity.isPublic()));
-                } catch (Exception e) {
-                    LOG.error("An error occurred while trying to publish data layer for indicator with id {} and spatial unit with id {}.", indicatorId, indicatorSpatialUnitJoinEntity.getSpatialUnitId());
-                    LOG.debug("Error was: {}", e.getMessage());
+            for (IndicatorSpatialUnitJoinEntity join : indicatorSpatialUnits) {
+                if (!privateResults.hasMarker(indicatorId, join.getSpatialUnitId())) {
+                    join.setIndicatorName(metadataEntity.getDatasetName());
+                    join.setDefaultStyleName(null);
+                    indicatorsSpatialUnitsRepo.save(join);
                 }
-
+                scheduleOgcPublication(indicatorId, join.getSpatialUnitId());
             }
 
             return indicatorId;
@@ -224,11 +204,13 @@ public class IndicatorsManager {
                 indicatorEntity.setPublic(indicatorData.getIsPublic());
 
                 indicatorsSpatialUnitsRepo.saveAndFlush(indicatorEntity);
+                scheduleOgcPublication(indicatorId, spatialUnitId);
                 LOG.info(
                         "Successfully updated the roles for indicator dataset with indicatorId '{}' and spatialUnitId '{}'.",
                         indicatorId, spatialUnitId);
                 return indicatorEntity.getEntryId();
             }else{
+                scheduleOgcPublication(indicatorId, spatialUnitId);
                 LOG.info(
                         "The roles for indicator dataset with indicatorId '{}' and spatialUnitId '{}' have not changed. Update has no effect.",
                         indicatorId, spatialUnitId);
@@ -257,6 +239,9 @@ public class IndicatorsManager {
                 indicatorEntity.setPermissions(permissionManager.retrievePermissions(indicatorData.getPermissions()));
                 indicatorEntity.setPublic(indicatorData.getIsPublic());
                 indicatorsMetadataRepo.saveAndFlush(indicatorEntity);
+                for (var join : indicatorsSpatialUnitsRepo.findByIndicatorMetadataId(indicatorId)) {
+                    scheduleOgcPublication(indicatorId, join.getSpatialUnitId());
+                }
                 LOG.info(
                         "Successfully updated the roles for indicator dataset with indicatorId '{}'.",
                         indicatorId);
@@ -434,6 +419,9 @@ public class IndicatorsManager {
 
     @org.springframework.transaction.annotation.Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public String updateFeatures(IndicatorPUTInputType indicatorData, String indicatorId) throws Exception {
+        String completed;
+        String completedSpatial;
+        AuthInfoProvider actor;
         try (var lease=privateResults.writeLock()) {
             var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
             if(indicatorData.getPrivateResult()==null) {
@@ -450,12 +438,45 @@ public class IndicatorsManager {
                 var metadata=requireIndicator(indicatorId);
                 return loadPrivateTarget(metadata,resolveSpatialUnitForImport(indicatorData.getApplicableSpatialUnit(),metadata));
             });
-            return privateResultWriter.execute(indicatorId,target.spatial(),target.metadata(),target.join(),indicatorData,
-                    authInfoProviderFactory.createAuthInfoProvider(),()->inTransaction(tx,()->{
+            completedSpatial=target.spatial().getDatasetId();
+            actor=authInfoProviderFactory.createAuthInfoProvider();
+            completed=privateResultWriter.execute(indicatorId,target.spatial(),target.metadata(),target.join(),indicatorData,
+                    actor,()->inTransaction(tx,()->{
                         updateFeaturesUnprotected(indicatorData,indicatorId);
-                        return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,target.spatial().getDatasetId());
+                        return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,completedSpatial);
                     }));
         }
+        // Both coordinator and outer leases are physically closed here. This also
+        // handles the coordinator's identical-write fast return without a new generation.
+        publishActivatedPrivateResult(indicatorId,completedSpatial,actor);
+        return completed;
+    }
+    private void publishActivatedPrivateResult(String indicatorId,String spatialId,AuthInfoProvider actor) throws Exception {
+        if(!ogcServiceManager.logicalPublicationEnabled())return;
+        Object[] binding;
+        var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
+        try(var lease=privateResults.readLock()) {
+            binding=inTransaction(tx,()->{
+                var join=indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatialId);
+                if(join==null || privateResults.requireReadable(join,actor)==null)
+                    throw de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.error(404);
+                return new Object[]{join.getIndicatorViewTableName(),createTitleForWebService(join.getSpatialUnitName(),join.getIndicatorName())};
+            });
+        }
+        // Only native metadata is read. Values and data-derived styles are never read here.
+        DataStore nativeStore=null;
+        try {
+            nativeStore=DatabaseHelperUtil.getPostGisDataStore();
+            if(nativeStore==null)throw new IOException("Native schema unavailable");
+            var schema=nativeStore.getSchema((String)binding[0]);
+            ogcServiceManager.publishLogicalLayer((String)binding[0],(String)binding[1],
+                    new de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource(
+                            ResourceTypeEnum.INDICATOR,indicatorId,spatialId,false),schema);
+        } catch(Exception failure) {
+            LOG.warn("Committed private result could not be published through the OGC catalog");
+            throw new de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublicationException();
+        } finally { if(nativeStore!=null)nativeStore.dispose(); }
+        // Private URL/style fields deliberately remain null under the existing guard contract.
     }
 
     /** Internal maintenance methods used by the command adapter, with no controller mapping. */
@@ -474,16 +495,20 @@ public class IndicatorsManager {
     public String recoverPrivateResult(PrivateResultRecoveryFence fence,UUID ticket,String indicatorId,String spatialId,
             PrivateResultWriteContext context) throws Exception {
         var input=context.input();
+        var actor=context.actorProvider(authInfoProviderFactory,recoveryTokenParsers);
+        String completed;
         try(var lease=privateResults.writeLock()) {
             var tx=new org.springframework.transaction.support.TransactionTemplate(privateResultTransactionManager);
             var target=inTransaction(tx,()->loadRecoveryTarget(indicatorId,spatialId));
             if(!target.spatial().getDatasetName().equals(input.getApplicableSpatialUnit()))throw PrivateResultWire.error(409);
-            return privateResultWriter.recover(fence,ticket,indicatorId,target.spatial(),target.metadata(),target.join(),input,
+            completed=privateResultWriter.recover(fence,ticket,indicatorId,target.spatial(),target.metadata(),target.join(),input,
                     authInfoProviderFactory,recoveryTokenParsers,()->inTransaction(tx,()->{
                         writeRecoveredFeatures(input,indicatorId,target.spatial());
                         return indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId,spatialId);
                     }),context);
         }
+        publishActivatedPrivateResult(indicatorId,spatialId,actor);
+        return completed;
     }
 
     private record PrivateTarget(MetadataIndicatorsEntity metadata,MetadataSpatialUnitsEntity spatial,IndicatorSpatialUnitJoinEntity join){}
@@ -531,12 +556,11 @@ public class IndicatorsManager {
 
             MetadataIndicatorsEntity indicatorMetadataEntry = indicatorsMetadataRepo.findByDatasetId(indicatorId);
             MetadataSpatialUnitsEntity spatialUnit = resolveSpatialUnitForImport(spatialUnitName, indicatorMetadataEntry);
-            String datasetTitle = createTitleForWebService(spatialUnitName, indicatorMetadataEntry.getDatasetName());
 
 			IndicatorValueTypeEnum valueType = checkInputData(indicatorData);
 
-            if (indicatorsSpatialUnitsRepo.existsByIndicatorMetadataIdAndSpatialUnitName(indicatorId, spatialUnitName)) {
-                IndicatorSpatialUnitJoinEntity indicatorSpatialsUnitsEntity = indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitName(indicatorId, spatialUnitName);
+            if (indicatorsSpatialUnitsRepo.existsByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnit.getDatasetId())) {
+                IndicatorSpatialUnitJoinEntity indicatorSpatialsUnitsEntity = indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnit.getDatasetId());
                 // First check, if indicator values have the proper type regard to the classification type from metadata
                 ClassificationTypeEnum classification = indicatorSpatialsUnitsEntity.getMetadataIndicatorsEntity().getClassificationType();
                 if (ClassificationTypeEnum.QUALITATIVE.equals(classification) && !IndicatorValueTypeEnum.CATEGORICAL.equals(valueType)) {
@@ -558,20 +582,11 @@ public class IndicatorsManager {
 
                 indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, spatialUnit);
 
-                // handle OGC web service
-                String styleName;
-
-                DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-                styleName = indicatorData.getPrivateResult()!=null ? null : publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-
-
-                if(indicatorData.getPrivateResult()==null) ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-
                 /*
                  * set wms and wfs urls within metadata
                  */
                 persistNamesOfIndicatorTablesAndServicesInJoinTable(indicatorId, indicatorMetadataEntry.getDatasetName(),
-                        spatialUnitName, indicatorViewTableName, styleName,
+                        spatialUnitName, indicatorViewTableName, null,
                         indicatorData.getPermissions(), indicatorData.getOwnerId(), indicatorData.getIsPublic(), spatialUnit);
 
             } else {
@@ -581,7 +596,6 @@ public class IndicatorsManager {
 
                 String indicatorViewTableName = null;
                 String indicatorValueTable = null;
-                boolean publishedAsService = false;
                 try {
                     indicatorValueTable = indicatorData.getPrivateResult()==null
                             ? createIndicatorValueTable(indicatorData.getIndicatorValues(), indicatorId, valueType)
@@ -589,16 +603,8 @@ public class IndicatorsManager {
                     indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromValueTableName(indicatorValueTable, spatialUnit);
 //					deleteIndicatorValueTable(indicatorValueTable);
 
-                    // handle OGC web service
-                    String styleName;
-
-                    DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-                    styleName = indicatorData.getPrivateResult()!=null ? null : publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-
-                    publishedAsService = indicatorData.getPrivateResult()==null && ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-
                     persistNamesOfIndicatorTablesAndServicesInJoinTable(indicatorId, indicatorMetadataEntry.getDatasetName(),
-                            spatialUnitName, indicatorViewTableName, styleName,
+                            spatialUnitName, indicatorViewTableName, null,
                             indicatorData.getPermissions(), indicatorData.getOwnerId(), indicatorData.getIsPublic(), spatialUnit);
                 } catch (Exception e) {
                     /*
@@ -613,7 +619,7 @@ public class IndicatorsManager {
                         // The value table exists even if view creation never returned.
                         String cleanupView = indicatorViewTableName != null ? indicatorViewTableName
                                 : (indicatorValueTable != null ? IndicatorDatabaseHandler.getViewTableNameFromValueTableName(indicatorValueTable) : null);
-                        clearPartialResources(cleanupView, publishedAsService, indicatorId, spatialUnitName);
+                        clearPartialResources(cleanupView, false, indicatorId, spatialUnitName);
 
                     } catch (Exception e2) {
                         LOG.error("Error while deleting partially created georesource.", e2);
@@ -622,6 +628,9 @@ public class IndicatorsManager {
                     throw e;
                 }
 
+            }
+            if (indicatorData.getPrivateResult() == null) {
+                scheduleOgcPublication(indicatorId, spatialUnit.getDatasetId());
             }
             indicatorMetadataEntry = addNewTimestampsToMetadataEntry(indicatorData.getIndicatorValues(), indicatorMetadataEntry);
             indicatorMetadataEntry.setLastUpdate(java.util.Calendar.getInstance().getTime());
@@ -749,56 +758,26 @@ public class IndicatorsManager {
     }
 
 
-    private String publishStyleForWebServices(AbstractClassificationMappingType classificationMapping,
-                                              String datasetTitle,
-                                              MetadataIndicatorsEntity metadataEntity,
-                                              IndicatorSpatialUnitJoinEntity indicatorSpatialUnitJoinEntity) throws Exception {
-        if (classificationMapping instanceof DefaultClassificationMappingType defaultClassificationMapping) {
-            String styleName;
-            if (classificationMapping == null
-                    || defaultClassificationMapping.getItems() == null
-                    || defaultClassificationMapping.getItems().isEmpty()) {
-                defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(metadataEntity);
+    public void scheduleOgcPublication(String indicatorId, String spatialUnitId) {
+        OgcPublications.schedule(ogcServiceManager, () -> {
+            try (var lease = privateResults.readLock()) {
+                var join = indicatorsSpatialUnitsRepo.findByIndicatorMetadataIdAndSpatialUnitId(indicatorId, spatialUnitId);
+                if (join == null || join.getIndicatorViewTableName() == null) {
+                    return null;
+                }
+                var marker = privateResults.guard(indicatorId, spatialUnitId);
+                boolean protectedResult = marker != null && !marker.isEmpty();
+                if (protectedResult && (!"ACTIVE".equals(marker.get("state"))
+                        || !Objects.equals(join.getEntryId(), marker.get("join_entry_id"))
+                        || marker.get("active_revision") == null)) {
+                    return null;
+                }
+                var identity = new LogicalOgcResource(ResourceTypeEnum.INDICATOR, indicatorId, spatialUnitId,
+                        !protectedResult && Boolean.TRUE.equals(join.isPublic()));
+                return new OgcPublications.Binding(join.getIndicatorViewTableName(),
+                        createTitleForWebService(join.getSpatialUnitName(), join.getIndicatorName()), identity);
             }
-            styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle,
-                    indicatorSpatialUnitJoinEntity.getIndicatorViewTableName());
-            return styleName;
-        } else {
-            throw new UnsupportedOperationException(String.format("Updating classification of type '%s' not supported.",
-                    classificationMapping.getClass().getSimpleName()));
-        }
-    }
-
-    private String publishDefaultStyleForWebServices(DefaultClassificationMappingType defaultClassificationMappingType, String datasetTitle,
-                                                     String indicatorViewTableName) throws Exception {
-        // sorted list of ascending dates
-        List<String> availableDates = IndicatorDatabaseHandler.getAvailableDates(indicatorViewTableName);
-
-        if (!availableDates.isEmpty()) {
-            //pick the most current date and use its property for default style
-            String mostCurrentDate = availableDates.get(availableDates.size() - 1);
-//			mostCurrentDate = IndicatorDatabaseHandler.DATE_PREFIX + mostCurrentDate;
-//
-//
-//			List<Float> indicatorValues = IndicatorDatabaseHandler.getAllIndicatorValues(indicatorValueTableName, mostCurrentDate);
-//
-            // year-month-day
-            String[] dateComponents = mostCurrentDate.split("-");
-
-            DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
-            FeatureCollection validFeatures = IndicatorDatabaseHandler.getValidFeaturesAsFeatureCollection(dataStore, indicatorViewTableName, new BigDecimal(dateComponents[0]), new BigDecimal(dateComponents[1]), new BigDecimal(dateComponents[2]));
-
-            String targetPropertyName = IndicatorDatabaseHandler.DATE_PREFIX + mostCurrentDate;
-
-            // handle OGC web service
-            String styleName = ogcServiceManager.createAndPublishStyle(datasetTitle, validFeatures, defaultClassificationMappingType, targetPropertyName);
-
-            DatabaseHelperUtil.disposePostGisDataStore(dataStore);
-            return styleName;
-        }
-
-
-        return null;
+        });
     }
 
     private String createTitleForWebService(String spatialUnitName, String indicatorName) {
@@ -819,7 +798,7 @@ public class IndicatorsManager {
         List<IndicatorSpatialUnitJoinEntity> indicatorSpatialUnits = indicatorsSpatialUnitsRepo.findByIndicatorMetadataId(indicatorId);
 
         IndicatorOverviewType output = indicatorsMapper
-                .mapToSwaggerIndicator(indicatorsMetadataEntity, indicatorReferences, georesourcesReferences, indicatorSpatialUnits);
+                .mapToSwaggerIndicator(indicatorsMetadataEntity, indicatorReferences, georesourcesReferences, indicatorSpatialUnits, provider);
         suppressRestrictedReferenceValues(output, indicatorsMetadataEntity, provider);
         return output;
     }
@@ -833,7 +812,7 @@ public class IndicatorsManager {
 
         List<MetadataIndicatorsEntity> indicatorsMeatadataEntities = fetchIndicatorMetadataEntities(provider);
 
-        List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(indicatorsMeatadataEntities);
+        List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(indicatorsMeatadataEntities, provider);
         suppressRestrictedReferenceValues(swaggerIndicatorsMetadata, indicatorsMeatadataEntities, provider);
 
         swaggerIndicatorsMetadata.sort(Comparator.comparing(IndicatorOverviewType::getIndicatorName));
@@ -855,7 +834,7 @@ public class IndicatorsManager {
 
         List<MetadataIndicatorsEntity> filterResults = Stream.concat(idFilteredList.stream(), topicFilteredList.stream()).distinct().toList();
 
-        List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(filterResults);
+        List<IndicatorOverviewType> swaggerIndicatorsMetadata = indicatorsMapper.mapToSwaggerIndicators(filterResults, provider);
         suppressRestrictedReferenceValues(swaggerIndicatorsMetadata, filterResults, provider);
 
         swaggerIndicatorsMetadata.sort(Comparator.comparing(IndicatorOverviewType::getIndicatorName));
@@ -1346,24 +1325,7 @@ public class IndicatorsManager {
 
             indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(indicatorForSpatialUnit));
 
-            /*
-             * republish indicator layer as OGC service
-             */
-            String spatialUnitName = indicatorForSpatialUnit.getSpatialUnitName();
-
-            String datasetTitle = createTitleForWebService(spatialUnitName, indicatorMetadataEntry.getDatasetName());
-
-            String styleName;
-
-            try {
-                DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-                styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-
-				// handle OGC web service
-				ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-			} catch (Exception e) {
-				LOG.error("Error while publishing as OGC service.", e);
-			}
+            scheduleOgcPublication(indicatorId, spatialUnitId);
 			return success;
 		} else {
 			LOG.error(
@@ -2032,7 +1994,8 @@ public class IndicatorsManager {
             String indicatorViewTableName = affectedIndicatorEntry.getIndicatorViewTableName();
 
 	        try {
-				indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(affectedIndicatorEntry));
+				IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(affectedIndicatorEntry));
+                scheduleOgcPublication(affectedIndicatorEntry.getIndicatorMetadataId(), affectedIndicatorEntry.getSpatialUnitId());
 			} catch (IOException | SQLException e) {
 				// TODO Auto-generated catch block
 				throw new IllegalStateException("Error while recreating spatial indicator views", e);
@@ -2053,7 +2016,8 @@ public class IndicatorsManager {
             String indicatorViewTableName = affectedIndicatorEntry.getIndicatorViewTableName();
 
 	        try {
-				indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(affectedIndicatorEntry));
+				IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(affectedIndicatorEntry));
+                scheduleOgcPublication(affectedIndicatorEntry.getIndicatorMetadataId(), affectedIndicatorEntry.getSpatialUnitId());
 			} catch (IOException | SQLException e) {
 				LOG.error("Error while recreating views", e);
 			}
@@ -2138,24 +2102,7 @@ public class IndicatorsManager {
 
 			indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(indicatorForSpatialUnit));
 
-			/*
-			 * republish indicator layer as OGC service
-			 */
-			String spatialUnitName = indicatorForSpatialUnit.getSpatialUnitName();
-
-			String datasetTitle = createTitleForWebService(spatialUnitName, indicatorMetadataEntry.getDatasetName());
-
-			String styleName;
-
-			try {
-				DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-				styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-
-				// handle OGC web service
-				ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-			} catch (Exception e) {
-				LOG.error("Error while publishing as OGC service.", e);
-			}
+            scheduleOgcPublication(indicatorId, spatialUnitId);
 			return success;
 		} else {
 			LOG.error(
@@ -2199,24 +2146,7 @@ public class IndicatorsManager {
 
 			indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(indicatorForSpatialUnit));
 
-			/*
-			 * republish indicator layer as OGC service
-			 */
-			String spatialUnitName = indicatorForSpatialUnit.getSpatialUnitName();
-
-			String datasetTitle = createTitleForWebService(spatialUnitName, indicatorMetadataEntry.getDatasetName());
-
-			String styleName;
-
-			try {
-				DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-				styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-
-				// handle OGC web service
-				ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-			} catch (Exception e) {
-				LOG.error("Error while publishing as OGC service.", e);
-			}
+            scheduleOgcPublication(indicatorId, spatialUnitId);
 			return success;
 		} else {
 			LOG.error(
@@ -2249,24 +2179,7 @@ public class IndicatorsManager {
 
             indicatorViewTableName = IndicatorDatabaseHandler.createOrReplaceIndicatorView_fromViewTableName(indicatorViewTableName, getBoundSpatialUnit(indicatorSpatialsUnitsEntity));
 			
-			/*
-			 * republish indicator layer as OGC service
-			 */
-			String spatialUnitName = indicatorSpatialsUnitsEntity.getSpatialUnitName();			
-			
-			String datasetTitle = createTitleForWebService(spatialUnitName, indicatorMetadataEntry.getDatasetName());
-			
-			String styleName;
-			
-			try {
-				DefaultClassificationMappingType defaultClassificationMapping = IndicatorsMapper.extractDefaultClassificationMappingFromMetadata(indicatorMetadataEntry);
-				styleName = publishDefaultStyleForWebServices(defaultClassificationMapping, datasetTitle, indicatorViewTableName);
-				
-				// handle OGC web service
-				ogcServiceManager.publishDbLayerAsOgcService(indicatorViewTableName, datasetTitle, styleName, ResourceTypeEnum.INDICATOR);
-			} catch (Exception e) {
-				LOG.error("Error while publishing as OGC service. Error is: \n{}", e.getMessage());
-			}	           
+            scheduleOgcPublication(indicatorId, spatialUnitId);
 
             return indicatorId;
 

@@ -9,7 +9,9 @@ import de.hsbo.kommonitor.datamanagement.api.impl.exception.ResourceNotFoundExce
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataSpatialUnitsEntity;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
 import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import de.hsbo.kommonitor.datamanagement.features.management.SpatialFeatureDatabaseHandler;
@@ -118,6 +120,9 @@ public class SpatialUnitsManager {
                         if(ticket[0]==null)throw new IllegalStateException("Spatial maintenance prepare returned no ticket");
                         boundary[0]=BoundaryAssignmentUpdater.register(boundaryAssignments==null?null:boundaryAssignments.getIfAvailable(),level);
                         if(!ticket[0].targets().isEmpty())spatialMaintenance.bindBoundary(ticket[0],boundary[0]);
+                        for (var target : ticket[0].targets()) {
+                            indicatorsManager.scheduleOgcPublication(target.indicator(), target.spatial());
+                        }
                         return work.run();
                     }
                 } catch(Exception failure) { throw new SpatialWorkException(failure); }
@@ -138,7 +143,6 @@ public class SpatialUnitsManager {
         String metadataId = null;
         String dbTableName = null;
         MetadataSpatialUnitsEntity metadataEntity = null;
-        boolean publishedAsService = false;
         try {
             String datasetName = featureData.getSpatialUnitLevel();
             logger.info("Trying to persist spatialUnit with name '{}'", datasetName);
@@ -171,8 +175,7 @@ public class SpatialUnitsManager {
 
             dbTableName = createFeatureTable(featureData.getGeoJsonString(), featureData.getPeriodOfValidity(), metadataId);
 
-            // handle OGC web service - null parameter is defaultStyle
-            publishedAsService = ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(metadataId);
 
             /*
              * set wms and wfs urls within metadata
@@ -205,10 +208,6 @@ public class SpatialUnitsManager {
                     ;
                 }
 
-                logger.info("Unpublish OGC services if exists");
-                if (publishedAsService) {
-                    ogcServiceManager.unpublishDbLayer(dbTableName, ResourceTypeEnum.SPATIAL_UNIT);
-                }
             } catch (Exception e2) {
                 logger.error("Error while deleting partially created georesource. Error message: {}", e.getMessage());
                 throw e;
@@ -235,6 +234,16 @@ public class SpatialUnitsManager {
             return owner;
         }
         return null;
+    }
+
+
+    private void scheduleOgcPublication(String datasetId) {
+        OgcPublications.schedule(ogcServiceManager, () -> {
+            var metadata = spatialUnitsMetadataRepo.findByDatasetId(datasetId);
+            return metadata == null ? null : new OgcPublications.Binding(metadata.getDbTableName(),
+                    metadata.getDatasetName(), new LogicalOgcResource(ResourceTypeEnum.SPATIAL_UNIT, datasetId,
+                    null, Boolean.TRUE.equals(metadata.isPublic())));
+        });
     }
 
     private void updateMetadataWithOgcServiceUrls(String metadataId, String dbTableName) {
@@ -362,8 +371,7 @@ public class SpatialUnitsManager {
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
 
-            // handle OGC web service - null parameter is defaultStyle
-            ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(spatialUnitId);
 
             // as a new spatial unit feature table was generated, we must regenerate all views for all indicators that have 
             // the modified spatial unit
@@ -515,8 +523,7 @@ public class SpatialUnitsManager {
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
 
-            // handle OGC web service - null parameter is defaultStyle
-            ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(spatialUnitId);
 
 
             indicatorsManager.recreateAllViewsForSpatialUnitById(spatialUnitId);
@@ -563,6 +570,9 @@ public class SpatialUnitsManager {
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
             // Preserve the preexisting unguarded mixed CRS/name update path.
             // The display-name helper itself has no structural responsibility.
+            if (crsChanged) {
+                scheduleOgcPublication(spatialUnitId);
+            }
             if (crsChanged && !java.util.Objects.equals(previousName, metadataEntity.getDatasetName())) {
                 indicatorsManager.recreateAllViewsForSpatialUnitById(spatialUnitId);
             }
@@ -585,6 +595,7 @@ public class SpatialUnitsManager {
             metadataEntity.setPublic(permissionLevels.getIsPublic());
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
+            scheduleOgcPublication(spatialUnitId);
             return spatialUnitId;
         } else {
             logger.error("No spatialUnit dataset with datasetId '{}' was found in database. Update request has no effect.", spatialUnitId);
@@ -890,8 +901,7 @@ public class SpatialUnitsManager {
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
 
-            // handle OGC web service - null parameter is defaultStyle
-            ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(spatialUnitId);
 
             // as a new spatial unit feature table was generated, we must regenerate all views for all indicators that have 
             // the modified spatial unit
@@ -933,8 +943,7 @@ public class SpatialUnitsManager {
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
 
-            // handle OGC web service - null parameter is defaultStyle
-            ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(spatialUnitId);
 
             // as a new spatial unit feature table was generated, we must regenerate all views for all indicators that have 
             // the modified spatial unit
@@ -976,8 +985,7 @@ public class SpatialUnitsManager {
 
             spatialUnitsMetadataRepo.saveAndFlush(metadataEntity);
 
-            // handle OGC web service - null parameter is defaultStyle
-            ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.SPATIAL_UNIT);
+            scheduleOgcPublication(spatialUnitId);
 
             // as a new spatial unit feature table was generated, we must regenerate all views for all indicators that have 
             // the modified spatial unit

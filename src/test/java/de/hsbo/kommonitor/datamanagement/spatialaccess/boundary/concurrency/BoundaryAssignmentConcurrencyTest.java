@@ -173,8 +173,8 @@ class BoundaryAssignmentConcurrencyTest {
                 .featureIds(Set.of("MOVED")), actor);
         var ogc = mock(OGCWebServiceManager.class);
         var indicators = mock(IndicatorsManager.class);
-        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic OGC fault"))
-                .when(ogc).publishDbLayerAsOgcService(any(), any(), any(), any());
+        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic publication preparation fault"))
+                .when(ogc).logicalPublicationEnabled();
         if (failure.equals("VIEW")) doThrow(new IllegalStateException("synthetic view fault"))
                 .when(indicators).recreateAllViewsForSpatialUnitById(any());
         var units = spatialManager(ogc, indicators, true);
@@ -214,8 +214,8 @@ class BoundaryAssignmentConcurrencyTest {
         var grant = manager.create(input("G1"), actor);
         var ogc = mock(OGCWebServiceManager.class);
         var indicators = mock(IndicatorsManager.class);
-        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic OGC fault"))
-                .when(ogc).publishDbLayerAsOgcService(any(), any(), any(), any());
+        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic publication preparation fault"))
+                .when(ogc).logicalPublicationEnabled();
         else doThrow(new IllegalStateException("synthetic view fault"))
                 .when(indicators).recreateAllViewsForSpatialUnitById(any());
         String jdbcUrl;

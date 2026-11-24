@@ -111,8 +111,8 @@ class IndicatorSpatialImportTest {
         join.setMetadataIndicatorsEntity(classification);
         join.setIndicatorValueTableName("synthetic_VIEW");
         when(joins.findByIndicatorMetadataId("indicator")).thenReturn(List.of(join));
-        when(joins.existsByIndicatorMetadataIdAndSpatialUnitName("indicator", "Districts")).thenReturn(true);
-        when(joins.findByIndicatorMetadataIdAndSpatialUnitName("indicator", "Districts")).thenReturn(join);
+        when(joins.existsByIndicatorMetadataIdAndSpatialUnitId("indicator", "original-id")).thenReturn(true);
+        when(joins.findByIndicatorMetadataIdAndSpatialUnitId("indicator", "original-id")).thenReturn(join);
         when(spatial.findByDatasetId("original-id")).thenReturn(bound);
         IndicatorPOSTInputTypeIndicatorValues value = new IndicatorPOSTInputTypeIndicatorValues();
         value.setValueType(IndicatorValueTypeEnum.NUMERIC); value.setValueMapping(List.of());
@@ -159,9 +159,9 @@ class IndicatorSpatialImportTest {
 
     @Test void laterFailureCleansAllocatedValueTableAndKeepsOriginalError() throws Exception {
         when(spatial.findAll()).thenReturn(List.of(unit("public-id", "foreign", true)));
-        IOException failure = new IOException("synthetic style failure");
-        database.when(() -> IndicatorDatabaseHandler.getAvailableDates(any())).thenThrow(failure);
-        assertSame(failure, assertThrows(IOException.class, () -> manager.updateFeatures(input, "indicator")));
+        IllegalStateException failure = new IllegalStateException("synthetic join persistence failure");
+        when(joins.saveAndFlush(any(IndicatorSpatialUnitJoinEntity.class))).thenThrow(failure);
+        assertSame(failure, assertThrows(IllegalStateException.class, () -> manager.updateFeatures(input, "indicator")));
         database.verify(() -> IndicatorDatabaseHandler.deleteIndicatorValueTable(anyString()));
     }
 

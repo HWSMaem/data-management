@@ -39,7 +39,10 @@ class PrivateResultMaterializationTest {
             var stale=h.privateBody("2024-01-01",1,12);assertEquals(409,h.putPrivate(stale).getResponse().getStatus());
             try(var c=h.database.connection();var s=c.createStatement();var r=s.executeQuery("SELECT state,generation FROM b3_private_result_guard WHERE indicator_id='N'")) {assertTrue(r.next());assertEquals("ACTIVE",r.getString(1));assertEquals(2,r.getLong(2));}
             var ogc=(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager)h.beans.get(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager.class);
-            verifyNoInteractions(ogc);
+            verify(ogc,times(3)).publishLogicalLayer(anyString(),anyString(),
+                    eq(new de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource(
+                            de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum.INDICATOR,"N","b3-circle",false)),any());
+            verifyNoMoreInteractions(ogc);
         }
     }
     @Test void canonicalizerMatchesAllSharedLiteralVectors() throws Exception {

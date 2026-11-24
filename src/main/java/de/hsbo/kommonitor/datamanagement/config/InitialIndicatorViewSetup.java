@@ -8,7 +8,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
 
@@ -27,14 +27,16 @@ public class InitialIndicatorViewSetup implements ApplicationListener<ContextRef
 	private boolean isRecreateAllViewsOnStartup;
 
 	@Override
-	@Transactional
 	public void onApplicationEvent(ContextRefreshedEvent event) {
 
 		if(isRecreateAllViewsOnStartup) {
 			logger.info("Begin initial recreation of indicator views to ensure that modified view definition is applied.");
 
 			try {
-				indicatorsManager.recreateAllViews();
+				OgcPublications.complete(() -> {
+					indicatorsManager.recreateAllViews();
+					return null;
+				});
 			} catch (Exception e) {
 				e.printStackTrace();
 				logger.info("Recreation of indicator views failed. Error message: " + e.getMessage());

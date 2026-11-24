@@ -1,5 +1,6 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.indicators;
 
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 import de.hsbo.kommonitor.datamanagement.api.IndicatorsApi;
 import de.hsbo.kommonitor.datamanagement.api.impl.BasePathController;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
@@ -123,7 +124,7 @@ public class IndicatorsController extends BasePathController implements Indicato
 
         boolean isDeleted;
         try {
-            isDeleted = indicatorsManager.deleteIndicatorDatasetByIdAndDate(indicatorId, spatialUnitId, year, month, day);
+            isDeleted = OgcPublications.complete(() -> indicatorsManager.deleteIndicatorDatasetByIdAndDate(indicatorId, spatialUnitId, year, month, day));
             lastModManager.updateLastDatabaseModificationIndicators();
 
             if (isDeleted)
@@ -146,7 +147,7 @@ public class IndicatorsController extends BasePathController implements Indicato
 
         boolean isDeleted;
         try {
-            isDeleted = indicatorsManager.deleteSingleIndicatorFeatureRecordsByFeatureId(indicatorId, spatialUnitId, featureId);
+            isDeleted = OgcPublications.complete(() -> indicatorsManager.deleteSingleIndicatorFeatureRecordsByFeatureId(indicatorId, spatialUnitId, featureId));
             lastModManager.updateLastDatabaseModificationIndicators();
 
             if (isDeleted)
@@ -170,7 +171,7 @@ public class IndicatorsController extends BasePathController implements Indicato
 
         boolean isDeleted;
         try {
-            isDeleted = indicatorsManager.deleteSingleIndicatorFeatureRecordByFeatureId(indicatorId, spatialUnitId, featureId, featureRecordId);
+            isDeleted = OgcPublications.complete(() -> indicatorsManager.deleteSingleIndicatorFeatureRecordByFeatureId(indicatorId, spatialUnitId, featureId, featureRecordId));
             lastModManager.updateLastDatabaseModificationIndicators();
 
             if (isDeleted)
@@ -556,10 +557,13 @@ public class IndicatorsController extends BasePathController implements Indicato
         LOG.info("Received request to update indicator features for indicator '{}'", indicatorId);
 
         try {
-            indicatorId = indicatorsManager.updateFeatures(indicatorData, indicatorId);
+            String requestedId = indicatorId;
+            indicatorId = OgcPublications.complete(() -> indicatorsManager.updateFeatures(indicatorData, requestedId));
             lastModManager.updateLastDatabaseModificationIndicators();
         } catch (Exception e1) {
             LOG.error("Error while updating indicator timeseries data.", e1);
+            if (e1 instanceof de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublicationException)
+                return de.hsbo.kommonitor.datamanagement.api.impl.util.ApiUtils.createResponseEntityFromException(e1);
             return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);
         }
 
@@ -586,7 +590,8 @@ public class IndicatorsController extends BasePathController implements Indicato
         LOG.info("Received request to update indicator metadata for indicatorId '{}'", indicatorId);
 
         try {
-            indicatorId = indicatorsManager.updateMetadata(metadata, indicatorId);
+            String requestedId = indicatorId;
+            indicatorId = OgcPublications.complete(() -> indicatorsManager.updateMetadata(metadata, requestedId));
             lastModManager.updateLastDatabaseModificationIndicators();
         } catch (Exception e1) {
             return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);
@@ -641,7 +646,8 @@ public class IndicatorsController extends BasePathController implements Indicato
             PermissionLevelInputType indicatorData) {
         LOG.info("Received request to update indicator roles for indicatorId '{}' and spatialUnitId '{}'", indicatorId, spatialUnitId);
         try {
-            indicatorId = indicatorsManager.updateIndicatorPermissions(indicatorData, indicatorId, spatialUnitId);
+            String requestedId = indicatorId;
+            indicatorId = OgcPublications.complete(() -> indicatorsManager.updateIndicatorPermissions(indicatorData, requestedId, spatialUnitId));
             lastModManager.updateLastDatabaseModificationIndicators();
         } catch (Exception e1) {
             return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);
@@ -668,7 +674,8 @@ public class IndicatorsController extends BasePathController implements Indicato
             PermissionLevelInputType indicatorData) {
         LOG.info("Received request to update indicator roles for indicatorId '{}'", indicatorId);
         try {
-            indicatorId = indicatorsManager.updateIndicatorPermissions(indicatorData, indicatorId);
+            String requestedId = indicatorId;
+            indicatorId = OgcPublications.complete(() -> indicatorsManager.updateIndicatorPermissions(indicatorData, requestedId));
             lastModManager.updateLastDatabaseModificationIndicators();
         } catch (Exception e1) {
             return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);
@@ -753,7 +760,8 @@ public class IndicatorsController extends BasePathController implements Indicato
 		LOG.info("Received request to update single indicator feature database record for indicatorId '{}' and spatialUnitId '{}' and featureId '{}' and recordId '{}'", indicatorId, spatialUnitId, featureId, featureRecordId);
 
         try {
-            indicatorId = indicatorsManager.updateFeatureRecordByRecordId(indicatorFeatureRecordData, indicatorId, spatialUnitId, featureId, featureRecordId);
+            String requestedId = indicatorId;
+            indicatorId = OgcPublications.complete(() -> indicatorsManager.updateFeatureRecordByRecordId(indicatorFeatureRecordData, requestedId, spatialUnitId, featureId, featureRecordId));
             lastModManager.updateLastDatabaseModificationIndicators();
         } catch (Exception e1) {
             return de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire.response(e1);

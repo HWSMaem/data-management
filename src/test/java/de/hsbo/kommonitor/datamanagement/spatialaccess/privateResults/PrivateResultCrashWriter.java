@@ -26,7 +26,7 @@ public class PrivateResultCrashWriter {
                 });
                 ReflectionTestUtils.setField(units,"spatialMaintenance",maintenanceProxy.getProxy());
                 var ogc=org.mockito.Mockito.mock(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager.class);
-                org.mockito.Mockito.when(ogc.publishDbLayerAsOgcService(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any())).thenAnswer(call->{
+                org.mockito.Mockito.when(ogc.logicalPublicationEnabled()).thenAnswer(call->{
                     if("geometry-after-write".equals(args[1]))Runtime.getRuntime().halt(46);return false;
                 });
                 ReflectionTestUtils.setField(units,"ogcServiceManager",ogc);

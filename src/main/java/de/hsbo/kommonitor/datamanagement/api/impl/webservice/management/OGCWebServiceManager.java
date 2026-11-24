@@ -24,6 +24,21 @@ import de.hsbo.kommonitor.datamanagement.model.DefaultClassificationMappingType;
 @Component
 public interface OGCWebServiceManager {
 
+    default boolean logicalPublicationEnabled() {
+        return false;
+    }
+
+    /** The configured data-independent style of an active, verified logical layer. */
+    default String getVerifiedLogicalLayerStyle(String layerName, LogicalOgcResource resource) {
+        return null;
+    }
+
+    /** Internal O1 publication. Call only with the actual native schema after data commit and physical lease release. */
+    default boolean publishLogicalLayer(String layerName, String title, LogicalOgcResource resource,
+            org.geotools.api.feature.simple.SimpleFeatureType nativeSchema) throws Exception {
+        throw new UnsupportedOperationException("Logical OGC publication is not implemented by this adapter");
+    }
+
 	/**
 	 * publish the spatial features of the submitted database table as OGC web
 	 * services.
@@ -39,6 +54,7 @@ public interface OGCWebServiceManager {
 	 * @return true, if the publishing was successful
 	 * @throws Exception
 	 */
+    @Deprecated
 	public boolean publishDbLayerAsOgcService(String dbTableName, String title, String defaultStyleName, ResourceTypeEnum resourceType)
 			throws Exception;
 

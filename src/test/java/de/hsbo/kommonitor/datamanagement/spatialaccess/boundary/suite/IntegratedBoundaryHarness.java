@@ -356,10 +356,13 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
     static final class InjectedFailure extends RuntimeException { InjectedFailure(String stage) { super("Synthetic failure at " + stage); } }
     final class LocalOgc implements OGCWebServiceManager {
         @Override public boolean publishDbLayerAsOgcService(String table,String title,String style,ResourceTypeEnum type) {
+            throw new AssertionError("Legacy publisher must not be called");
+        }
+        @Override public boolean logicalPublicationEnabled() {
             Gate selected=featureGate.get();
             if(selected!=null && selected.thread.equals(Thread.currentThread().getName()) && featureGate.compareAndSet(selected,null))
                 try { selected.await(); } catch(SQLException e) { throw new RuntimeException(e); }
-            if (fault == Fault.OGC) throw new InjectedFailure("OGC stage"); return true;
+            if (fault == Fault.OGC) throw new InjectedFailure("OGC preparation"); return false;
         }
         @Override public boolean unpublishDbLayer(String table,ResourceTypeEnum type) { return true; }
         @Override public String getWmsUrl(String table) { return "https://synthetic.invalid/wms/"+table; }

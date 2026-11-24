@@ -1,5 +1,6 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.georesources;
 
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 import de.hsbo.kommonitor.datamanagement.api.GeoresourcesApi;
 import de.hsbo.kommonitor.datamanagement.api.impl.BasePathController;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.SpatialAccessGrantRepository;
@@ -103,7 +104,7 @@ public class GeoresourcesController extends BasePathController implements Geores
 		 */
 		GeoresourceOverviewType georesourceMetadata;
 		try {
-			georesourceMetadata = georesourcesManager.addGeoresource(featureData);
+			georesourceMetadata = OgcPublications.complete(() -> georesourcesManager.addGeoresource(featureData));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 		} catch (Exception e1) {
 			return ApiUtils.createResponseEntityFromException(e1);
@@ -134,7 +135,7 @@ public class GeoresourcesController extends BasePathController implements Geores
 
 		boolean isDeleted;
 		try {
-			isDeleted = georesourcesManager.deleteAllGeoresourceFeaturesById(georesourceId);
+			isDeleted = OgcPublications.complete(() -> georesourcesManager.deleteAllGeoresourceFeaturesById(georesourceId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 
 			if (isDeleted) {
@@ -159,7 +160,7 @@ public class GeoresourcesController extends BasePathController implements Geores
 
 		boolean isDeleted;
 		try {
-			isDeleted = georesourcesManager.deleteSingleGeoresourceFeatureRecordsByFeatureId(georesourceId, featureId);
+			isDeleted = OgcPublications.complete(() -> georesourcesManager.deleteSingleGeoresourceFeatureRecordsByFeatureId(georesourceId, featureId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 
 			if (isDeleted)
@@ -184,8 +185,8 @@ public class GeoresourcesController extends BasePathController implements Geores
 
 		boolean isDeleted;
 		try {
-			isDeleted = georesourcesManager.deleteSingleGeoresourceFeatureRecordByRecordId(georesourceId, featureId,
-					featureRecordId);
+			isDeleted = OgcPublications.complete(() -> georesourcesManager.deleteSingleGeoresourceFeatureRecordByRecordId(georesourceId, featureId,
+					featureRecordId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 
 			if (isDeleted)
@@ -426,7 +427,8 @@ public class GeoresourcesController extends BasePathController implements Geores
 	 		PermissionLevelInputType permissionLevelInputType) {
 		LOG.info("Received request to update georesource permissions for georesourceId '{}'.", georesourceId);
 		try {   
-			georesourceId = georesourcesManager.updatePermissions(permissionLevelInputType, georesourceId);
+			String requestedId = georesourceId;
+			georesourceId = OgcPublications.complete(() -> georesourcesManager.updatePermissions(permissionLevelInputType, requestedId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 		} catch (Exception e1) {
 			return ApiUtils.createResponseEntityFromException(e1);
@@ -620,7 +622,8 @@ public class GeoresourcesController extends BasePathController implements Geores
 		LOG.info("Received request to update georesource features for datasetId '{}'", georesourceId);
 
 		try {
-			georesourceId = georesourcesManager.updateFeatures(featureData, georesourceId);
+			String requestedId = georesourceId;
+			georesourceId = OgcPublications.complete(() -> georesourcesManager.updateFeatures(featureData, requestedId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 		} catch (Exception e1) {
 			return ApiUtils.createResponseEntityFromException(e1);
@@ -658,8 +661,9 @@ public class GeoresourcesController extends BasePathController implements Geores
 				georesourceId, featureId, featureRecordId);
 
 		try {
-			georesourceId = georesourcesManager.updateFeatureRecordByRecordId(georesourceFeatureRecordData,
-					georesourceId, featureId, featureRecordId);
+			String requestedId = georesourceId;
+			georesourceId = OgcPublications.complete(() -> georesourcesManager.updateFeatureRecordByRecordId(georesourceFeatureRecordData,
+					requestedId, featureId, featureRecordId));
 			lastModManager.updateLastDatabaseModificationGeoresources();
 		} catch (Exception e1) {
 			return ApiUtils.createResponseEntityFromException(e1);

@@ -3,6 +3,9 @@ package de.hsbo.kommonitor.datamanagement.api.impl.webservice.management;
 public class GeoserverPropertiesConstants {
 	
 	public static final String OGC_ENABLE_SERVICE_PUBLICATION = "ogc.enable_service_publication";
+    /** Trusted operator binding, including /management, e.g. http://api:8085/management. */
+    public static final String DM_MANAGEMENT_BASE_URL = "ogc.dm.management_base_url";
+    public static final String OGC_PUBLIC_BASE_URL = "ogc.public_base_url";
 	public static final String REST_URL = "rest.url";
 	public static final String REST_USER = "rest.user";
 	public static final String REST_PASSWORD = "rest.password";

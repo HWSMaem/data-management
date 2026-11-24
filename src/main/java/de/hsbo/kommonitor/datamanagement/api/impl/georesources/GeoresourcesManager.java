@@ -32,7 +32,9 @@ import de.hsbo.kommonitor.datamanagement.api.impl.metadata.MetadataGeoresourcesE
 import de.hsbo.kommonitor.datamanagement.api.impl.scripts.ScriptManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.DateTimeUtil;
 import de.hsbo.kommonitor.datamanagement.api.impl.util.SimplifyGeometriesEnum;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
 import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OgcPublications;
 import de.hsbo.kommonitor.datamanagement.auth.provider.AuthInfoProvider;
 import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import de.hsbo.kommonitor.datamanagement.features.management.SpatialFeatureDatabaseHandler;
@@ -94,7 +96,6 @@ public class GeoresourcesManager {
 	public GeoresourceOverviewType addGeoresource(GeoresourcePOSTInputType featureData) throws Exception {
 		String metadataId = null;
 		String dbTableName = null;
-		boolean publishedAsService = false;
 		try {
 			String datasetName = featureData.getDatasetName();
 			LOG.info("Trying to persist georesource with name '{}'", datasetName);
@@ -126,9 +127,7 @@ public class GeoresourcesManager {
 			dbTableName = createFeatureTable(featureData.getGeoJsonString(), featureData.getPeriodOfValidity(),
 					metadataId);
 
-			// handle OGC web service - null parameter is defaultStyle
-			publishedAsService = ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null,
-					ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(metadataId);
 
 			/*
 			 * set wms and wfs urls within metadata
@@ -156,10 +155,6 @@ public class GeoresourcesManager {
 					SpatialFeatureDatabaseHandler.deleteFeatureTable(ResourceTypeEnum.GEORESOURCE, dbTableName);
 				}
 
-				LOG.info("Unpublish OGC services if exists");
-				if (publishedAsService) {
-					ogcServiceManager.unpublishDbLayer(dbTableName, ResourceTypeEnum.GEORESOURCE);
-				}
 			} catch (Exception e2) {
 				LOG.error("Error while deleting partially created georesource.", e2);
 				throw e;
@@ -167,6 +162,16 @@ public class GeoresourcesManager {
 			throw e;
 		}
 	}
+
+
+    private void scheduleOgcPublication(String datasetId) {
+        OgcPublications.schedule(ogcServiceManager, () -> {
+            var metadata = georesourcesMetadataRepo.findByDatasetId(datasetId);
+            return metadata == null ? null : new OgcPublications.Binding(metadata.getDbTableName(),
+                    metadata.getDatasetName(), new LogicalOgcResource(ResourceTypeEnum.GEORESOURCE, datasetId,
+                    null, Boolean.TRUE.equals(metadata.isPublic())));
+        });
+    }
 
 	private void updateMetadataWithOgcServiceUrls(String metadataId, String dbTableName) {
 		MetadataGeoresourcesEntity metadata = georesourcesMetadataRepo.findByDatasetId(metadataId);
@@ -302,9 +307,7 @@ public class GeoresourcesManager {
 
 			georesourcesMetadataRepo.saveAndFlush(georesourceEntity);
 
-			// handle OGC web service - null parameter is defaultStyle
-			ogcServiceManager.publishDbLayerAsOgcService(dbTableName, georesourceEntity.getDatasetName(), null,
-					ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(georesourceId);
 
 			/*
 			 * set wms and wfs urls within metadata
@@ -648,8 +651,7 @@ public class GeoresourcesManager {
 
 			georesourcesMetadataRepo.saveAndFlush(metadataEntity);
 
-			// handle OGC web service - null parameter is defaultStyle
-			ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(georesourceId);
 
 			/*
 			 * set wms and wfs urls within metadata
@@ -696,6 +698,7 @@ public class GeoresourcesManager {
 			metadataEntity.setPublic(permissionLevelInput.getIsPublic());
 
 			georesourcesMetadataRepo.saveAndFlush(metadataEntity);
+			scheduleOgcPublication(georesourceId);
 			return georesourceId;
 		} else {
             LOG.error(
@@ -971,9 +974,7 @@ public class GeoresourcesManager {
 
 			georesourcesMetadataRepo.saveAndFlush(georesourceEntity);
 
-			// handle OGC web service - null parameter is defaultStyle
-			ogcServiceManager.publishDbLayerAsOgcService(dbTableName, georesourceEntity.getDatasetName(), null,
-					ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(georesourceId);
 
 			/*
 			 * set wms and wfs urls within metadata
@@ -1007,9 +1008,7 @@ public class GeoresourcesManager {
 
 			georesourcesMetadataRepo.saveAndFlush(georesourceEntity);
 
-			// handle OGC web service - null parameter is defaultStyle
-			ogcServiceManager.publishDbLayerAsOgcService(dbTableName, georesourceEntity.getDatasetName(), null,
-					ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(georesourceId);
 
 			/*
 			 * set wms and wfs urls within metadata
@@ -1043,8 +1042,7 @@ public class GeoresourcesManager {
 
 			georesourcesMetadataRepo.saveAndFlush(metadataEntity);
 
-			// handle OGC web service - null parameter is defaultStyle
-			ogcServiceManager.publishDbLayerAsOgcService(dbTableName, datasetName, null, ResourceTypeEnum.GEORESOURCE);
+			scheduleOgcPublication(georesourceId);
 
 			/*
 			 * set wms and wfs urls within metadata

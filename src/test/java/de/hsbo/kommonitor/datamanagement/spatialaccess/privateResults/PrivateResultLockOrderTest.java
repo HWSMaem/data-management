@@ -162,7 +162,7 @@ class PrivateResultLockOrderTest {
             ReflectionTestUtils.setField(units,"spatialAccessLocks",c.locks);
             ReflectionTestUtils.setField(units,"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("updater",updater)).getBeanProvider(BoundaryAssignmentUpdater.class));
             var ogc=mock(OGCWebServiceManager.class);
-            doAnswer(call->{writerTx.set(txid(h));writerR7Pid.set(db(h).queryForObject("SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=17321 AND objid=7001 AND granted AND mode='ExclusiveLock'",Integer.class));inWriter.countDown();await(finishWriter);if(rollback)throw new IllegalStateException("Synthetic post-write failure");return false;}).when(ogc).publishDbLayerAsOgcService(any(),any(),any(),any());
+            doAnswer(call->{writerTx.set(txid(h));writerR7Pid.set(db(h).queryForObject("SELECT pid FROM pg_locks WHERE locktype='advisory' AND classid=17321 AND objid=7001 AND granted AND mode='ExclusiveLock'",Integer.class));inWriter.countDown();await(finishWriter);if(rollback)throw new IllegalStateException("Synthetic post-write failure");return false;}).when(ogc).logicalPublicationEnabled();
             ReflectionTestUtils.setField(units,"ogcServiceManager",ogc);
             var spatial=(SpatialUnitsManager)h.transactional(units);
             var mutation=workers.submit(()->{Thread.currentThread().setName("r7-spatial");return spatial.deleteSingleSpatialUnitFeatureRecordsByFeatureId("b3-circle","SR2");});
@@ -196,7 +196,7 @@ class PrivateResultLockOrderTest {
             repositoryProxy.addAdvice(new org.springframework.transaction.interceptor.TransactionInterceptor(h.transactions,new org.springframework.transaction.interceptor.MatchAlwaysTransactionAttributeSource()));
             ReflectionTestUtils.setField(units,"spatialUnitsMetadataRepo",repositoryProxy.getProxy());
             ReflectionTestUtils.setField(units,"boundaryAssignments",new org.springframework.beans.factory.support.StaticListableBeanFactory(Map.of("updater",updater)).getBeanProvider(BoundaryAssignmentUpdater.class));
-            var ogc=mock(OGCWebServiceManager.class);when(ogc.publishDbLayerAsOgcService(any(),any(),any(),any())).thenThrow(new IllegalStateException("Synthetic partial independent write failure"));
+            var ogc=mock(OGCWebServiceManager.class);when(ogc.logicalPublicationEnabled()).thenThrow(new IllegalStateException("Synthetic partial independent write failure"));
             ReflectionTestUtils.setField(units,"ogcServiceManager",ogc);
             assertThrows(IllegalStateException.class,()->units.deleteSingleSpatialUnitFeatureRecordsByFeatureId("b3-circle","SR2"));
             assertEquals(1,called.get());
