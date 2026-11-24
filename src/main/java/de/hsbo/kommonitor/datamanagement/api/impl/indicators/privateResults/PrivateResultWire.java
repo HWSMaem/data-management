@@ -31,6 +31,7 @@ import java.util.*;
  * their unchanged converter. The raw tree is retained for the RFC8785 wire digest. */
 @ControllerAdvice
 public class PrivateResultWire extends RequestBodyAdviceAdapter {
+    public static final String RAW_BYTES = PrivateResultWire.class.getName()+".bytes";
     public static final String RAW_BODY = PrivateResultWire.class.getName()+".body";
     static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
     private final HttpServletRequest request;
@@ -48,6 +49,19 @@ public class PrivateResultWire extends RequestBodyAdviceAdapter {
     }
     @Override public HttpInputMessage beforeBodyRead(HttpInputMessage input,MethodParameter p,Type t,Class<? extends HttpMessageConverter<?>> c) throws IOException {
         byte[] bytes=input.getBody().readAllBytes();
+        JsonNode body=validateBody(bytes);
+        if(body!=null && body.has("privateResult")) {
+            request.setAttribute(RAW_BODY,body);
+            // Read-only backing bytes, independent of the mutable diagnostic tree.
+            request.setAttribute(RAW_BYTES,java.nio.ByteBuffer.wrap(bytes.clone()).asReadOnlyBuffer());
+        }
+        return new HttpInputMessage() {
+            public HttpHeaders getHeaders(){ return input.getHeaders(); }
+            public java.io.InputStream getBody(){return new ByteArrayInputStream(bytes);}
+        };
+    }
+    /** Shared raw validator. It has no servlet or authentication effects. */
+    public JsonNode validateBody(byte[] bytes) {
         if(privateWireLength(bytes)>8388608)throw error(413);
         JsonNode body;
         try { body=new ObjectMapper().readTree(bytes); }
@@ -63,12 +77,8 @@ public class PrivateResultWire extends RequestBodyAdviceAdapter {
             }
             if(sources>256 || records>100000 || extension.path("targetTimes").size()>256) throw error(413);
             validateManifest(extension);
-            request.setAttribute(RAW_BODY,body);
         }
-        return new HttpInputMessage() {
-            public HttpHeaders getHeaders(){ return input.getHeaders(); }
-            public java.io.InputStream getBody(){return new ByteArrayInputStream(bytes);}
-        };
+        return body;
     }
     /** Jackson byte locations refer to the original UTF8 input, including whitespace
      * inside the value. No normalization or Java character count reduces this size. */

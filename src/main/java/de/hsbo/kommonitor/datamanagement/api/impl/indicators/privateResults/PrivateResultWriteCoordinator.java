@@ -62,29 +62,49 @@ public class PrivateResultWriteCoordinator {
         }
     }
     public String execute(String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer) throws Exception {
-        return executeInternal(null,indicator,spatial,metadata,join,input,actor,writer);
+        return executeInternal(null,indicator,spatial,metadata,join,input,actor,writer,httpContext(input));
     }
     /** Explicit Java maintenance entry, with no route, header or body switch. */
     public String recover(RecoveryPermit permit,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer completeReplacement) throws Exception {
-        return executeInternal(Objects.requireNonNull(permit),indicator,spatial,metadata,join,input,actor,completeReplacement);
+        return executeInternal(Objects.requireNonNull(permit),indicator,spatial,metadata,join,input,actor,completeReplacement,httpContext(input));
     }
-    private String executeInternal(RecoveryPermit recovery,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer) throws Exception {
+    /** Authentication/validation seam shared by the real HTTP and legacy recovery
+     * adapters. It does not write, reserve, or authorize blocked targets. */
+    public PrivateResultWriteContext prepare(byte[] original,String authorization,String producerAuthorization) throws java.io.IOException {
+        return PrivateResultWriteContext.authenticate(original,new PrivateResultWire(null),authentication,authorization,producerAuthorization);
+    }
+    private PrivateResultWriteContext httpContext(IndicatorPUTInputType input) throws java.io.IOException {
+        if(input.getPrivateResult()==null)throw PrivateResultWire.error(409);
+        byte[] bytes;
+        Object raw=request.getAttribute(PrivateResultWire.RAW_BYTES);
+        if(raw instanceof java.nio.ByteBuffer buffer) {
+            var copy=buffer.asReadOnlyBuffer();copy.rewind();bytes=new byte[copy.remaining()];copy.get(bytes);
+        } else {
+            // Compatibility for existing non-HTTP Java/recovery callers. A tree is
+            // not evidence of original transport bytes; it is revalidated here.
+            Object body=request.getAttribute(PrivateResultWire.RAW_BODY);
+            if(!(body instanceof JsonNode tree))throw PrivateResultWire.error(409);
+            bytes=tree.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        var context=prepare(bytes,request.getHeader("Authorization"),request.getHeader("X-Kommonitor-Producer-Authorization"));
+        context.requireInput(input);
+        return context;
+    }
+    private String executeInternal(RecoveryPermit recovery,String indicator,MetadataSpatialUnitsEntity spatial,MetadataIndicatorsEntity metadata,IndicatorSpatialUnitJoinEntity join,IndicatorPUTInputType input,AuthInfoProvider actor,Writer writer,PrivateResultWriteContext context) throws Exception {
         try(var lease=access.writeLock()) {
-            JsonNode body=(JsonNode)request.getAttribute(PrivateResultWire.RAW_BODY);
-            if(body==null || input.getPrivateResult()==null)throw PrivateResultWire.error(409);
+            JsonNode body=context.body();
             JsonNode wire=body.path("privateResult");
-            var identities=authentication.authenticate(request.getHeader("Authorization"),request.getHeader("X-Kommonitor-Producer-Authorization"));
             String spatialId=spatial.getDatasetId();
-            if(!identities.actor().getSubject().equals(wire.path("actorSubject").asText()) || !identities.producerId().equals(wire.path("producerId").asText()))throw PrivateResultWire.error(403);
-            if(!spatialId.equals(wire.path("targetSpatialUnitId").asText()) || !PrivateResultWire.outputDigest(body,indicator,spatialId).equals(wire.path("outputDigest").asText()))throw PrivateResultWire.error(400);
+            if(!context.actorSubject().equals(wire.path("actorSubject").asText()) || !context.producerId().equals(wire.path("producerId").asText()))throw PrivateResultWire.error(403);
+            if(!spatialId.equals(wire.path("targetSpatialUnitId").asText()) || !context.outputDigest(indicator,spatialId).equals(wire.path("outputDigest").asText()))throw PrivateResultWire.error(400);
             if(!Boolean.FALSE.equals(input.getIsPublic()))throw PrivateResultWire.error(409);
             if(actor==null || !actor.checkPermissions(join==null?metadata:join,join==null?PermissionLevelType.CREATOR:PermissionLevelType.EDITOR))throw PrivateResultWire.error(403);
             RestrictedEntity policy=join==null?metadata:join;
             Set<String> stored=new HashSet<>();for(var permission:policy.getPermissions())stored.add(permission.getPermissionId());
             if(input.getPermissions()==null || !stored.equals(new HashSet<>(input.getPermissions())) || policy.getOwner()==null || !policy.getOwner().getOrganizationalUnitId().equals(input.getOwnerId()))throw PrivateResultWire.error(409);
             verifyCodeBindings(wire);
-            String requestDigest=PrivateResultWire.digest(body);
-            var seen=db.queryForList("SELECT * FROM b3_private_result_revision WHERE producer_id=? AND write_id=?::uuid",identities.producerId(),wire.path("writeId").asText());
+            String requestDigest=context.requestDigest();
+            var seen=db.queryForList("SELECT * FROM b3_private_result_revision WHERE producer_id=? AND write_id=?::uuid",context.producerId(),wire.path("writeId").asText());
             var guard=access.guard(indicator,spatialId);
             if(recovery!=null)recovery.require(indicator,spatialId,guard);
             if(!seen.isEmpty()) {
@@ -109,13 +129,15 @@ public class PrivateResultWriteCoordinator {
                 if(!required.equals(actual))throw PrivateResultWire.error(409);
                 manifest=mergeManifest(wire,body,null,indicator,spatialId);
             }
-            new PrivateResultWire(request).validateManifest(manifest);
+            new PrivateResultWire(null).validateManifest(manifest);
             checkAudiences(manifest,actor,policy);
             lease.verify();
             var pending=recovery==null?transactions.block(indicator,spatialId,wire,manifest,requestDigest,expected)
                     :transactions.blockRecovery(indicator,spatialId,wire,manifest,requestDigest,expected,recovery.pending);
             try {
+                context.requireInput(input);
                 var written=writer.write();
+                context.requireInput(input);
                 lease.verify();
                 verifyStoredValues(written,body,manifest);
                 checkAudiences(manifest,actor,policy);
