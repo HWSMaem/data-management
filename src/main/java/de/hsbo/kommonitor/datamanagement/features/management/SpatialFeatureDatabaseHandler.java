@@ -2174,21 +2174,22 @@ public class SpatialFeatureDatabaseHandler {
         LOG.info("Trying to delete all feature records for table with name {} and featureId {}", dbTableName, featureId);
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
-        Transaction transaction = new DefaultTransaction("removeFeatureRecords");
-        SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
-        store.setTransaction(transaction);
+        try (Transaction transaction = new DefaultTransaction("removeFeatureRecords")) {
+            SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
+            store.setTransaction(transaction);
 
-        FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
-        Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
-                ff.literal(featureId), false);
-        try {
-            store.removeFeatures(filter_featureId);
-            transaction.commit();
-        } catch (Exception eek) {
-            transaction.rollback();
-            throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
+            Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
+                    ff.literal(featureId), false);
+            try {
+                store.removeFeatures(filter_featureId);
+                transaction.commit();
+            } catch (Exception eek) {
+                transaction.rollback();
+                throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            }
         } finally {
-            dataStore.dispose();
+            if (dataStore != null) dataStore.dispose();
         }
 
     }
@@ -2198,27 +2199,28 @@ public class SpatialFeatureDatabaseHandler {
         LOG.info("Trying to delete single feature record for table with name {} and featureId {} and recordId {}", dbTableName, featureId, featureRecordId);
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
-        Transaction transaction = new DefaultTransaction("removeFeatureRecord");
-        SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
-        store.setTransaction(transaction);
+        try (Transaction transaction = new DefaultTransaction("removeFeatureRecord")) {
+            SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
+            store.setTransaction(transaction);
 
-        FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
-        Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
-                ff.literal(featureId), false);
-        Set<FeatureId> fids = new HashSet<>();
-        fids.add(ff.featureId(featureRecordId));
-        Filter filter_recordId = ff.id(fids);
+            FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
+            Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
+                    ff.literal(featureId), false);
+            Set<FeatureId> fids = new HashSet<>();
+            fids.add(ff.featureId(featureRecordId));
+            Filter filter_recordId = ff.id(fids);
 
-        And andFilter = ff.and(filter_featureId, filter_recordId);
+            And andFilter = ff.and(filter_featureId, filter_recordId);
 
-        try {
-            store.removeFeatures(andFilter);
-            transaction.commit();
-        } catch (Exception eek) {
-            transaction.rollback();
-            throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            try {
+                store.removeFeatures(andFilter);
+                transaction.commit();
+            } catch (Exception eek) {
+                transaction.rollback();
+                throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            }
         } finally {
-            dataStore.dispose();
+            if (dataStore != null) dataStore.dispose();
         }
 
     }
@@ -2242,53 +2244,52 @@ public class SpatialFeatureDatabaseHandler {
 
         DataStore dataStore = DatabaseHelperUtil.getPostGisDataStore();
 
-        Transaction transaction = new DefaultTransaction("updateFeatureRecord");
-        SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
-        store.setTransaction(transaction);
+        try (Transaction transaction = new DefaultTransaction("updateFeatureRecord")) {
+            SimpleFeatureStore store = (SimpleFeatureStore) dataStore.getFeatureSource(dbTableName);
+            store.setTransaction(transaction);
 
-        FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
-        Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
-                ff.literal(featureId), false);
-        Set<FeatureId> fids = new HashSet<>();
-        fids.add(ff.featureId(featureRecordId));
-        Filter filter_recordId = ff.id(fids);
+            FilterFactory ff = CommonFactoryFinder.getFilterFactory(GeoTools.getDefaultHints());
+            Filter filter_featureId = ff.equal(ff.property(KomMonitorFeaturePropertyConstants.SPATIAL_UNIT_FEATURE_ID_NAME),
+                    ff.literal(featureId), false);
+            Set<FeatureId> fids = new HashSet<>();
+            fids.add(ff.featureId(featureRecordId));
+            Filter filter_recordId = ff.id(fids);
 
-        And andFilter = ff.and(filter_featureId, filter_recordId);
+            And andFilter = ff.and(filter_featureId, filter_recordId);
 
+            FeatureJSON featureJSON = instantiateFeatureJSON();
+            SimpleFeatureType inputFeatureSchema = featureJSON.readFeatureCollectionSchema(georesourceFeatureRecordData, false);
+            // FeatureCollection inputFeatureCollection =
+            // featureJSON.readFeatureCollection(geoJsonString);
 
-        FeatureJSON featureJSON = instantiateFeatureJSON();
-        SimpleFeatureType inputFeatureSchema = featureJSON.readFeatureCollectionSchema(georesourceFeatureRecordData, false);
-        // FeatureCollection inputFeatureCollection =
-        // featureJSON.readFeatureCollection(geoJsonString);
+            LOG.info("parse feature collection as jackson collection");
 
-        LOG.info("parse feature collection as jackson collection");
+            org.geojson.Feature inputFeature_jackson = GEOJSON_MAPPER.readValue(georesourceFeatureRecordData,
+                    org.geojson.Feature.class);
 
-        org.geojson.Feature inputFeature_jackson = GEOJSON_MAPPER.readValue(georesourceFeatureRecordData,
-                org.geojson.Feature.class);
+            LOG.info("to geotools collection");
+            Feature feature = toGeoToolsFeature(inputFeature_jackson,
+                    inputFeatureSchema);
 
-        LOG.info("to geotools collection");
-        Feature feature = toGeoToolsFeature(inputFeature_jackson,
-                inputFeatureSchema);
+            List<String> names = new ArrayList<>();
+            List<Object> values = new ArrayList<>();
 
-        List<String> names = new ArrayList<>();
-        List<Object> values = new ArrayList<>();
+            // properties
+            Collection<Property> properties = feature.getProperties();
+            for (Property property : properties) {
+                names.add(property.getName().toString());
+                values.add(property.getValue());
+            }
 
-        // properties
-        Collection<Property> properties = feature.getProperties();
-        for (Property property : properties) {
-            names.add(property.getName().toString());
-            values.add(property.getValue());
-        }
-
-        try {
-
-            store.modifyFeatures(Arrays.copyOf(names.toArray(), names.size(), String[].class), values.toArray(), andFilter);
-            transaction.commit();
-        } catch (Exception eek) {
-            transaction.rollback();
-            throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            try {
+                store.modifyFeatures(Arrays.copyOf(names.toArray(), names.size(), String[].class), values.toArray(), andFilter);
+                transaction.commit();
+            } catch (Exception eek) {
+                transaction.rollback();
+                throw new Exception("An error occurred during the removal of the features. Error message is: '" + eek.getMessage() + "'");
+            }
         } finally {
-            dataStore.dispose();
+            if (dataStore != null) dataStore.dispose();
         }
     }
 
