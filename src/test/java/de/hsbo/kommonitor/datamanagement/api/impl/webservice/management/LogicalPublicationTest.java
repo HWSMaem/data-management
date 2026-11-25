@@ -49,7 +49,7 @@ class LogicalPublicationTest {
         var reader = mock(GeoServerRESTReader.class);
         var store = mock(it.geosolutions.geoserver.rest.decoder.RESTDataStore.class);
         var layer = mock(it.geosolutions.geoserver.rest.decoder.RESTLayer.class);
-        var feature = mock(it.geosolutions.geoserver.rest.decoder.RESTFeatureType.class);
+        var feature = mock(GeoServerCatalogClient.BoundFeatureType.class);
         String name = "stable_layer";
         String storeName = LogicalOgcPublisher.storeName(name);
         String base = "http://api:8085/management";
@@ -60,9 +60,10 @@ class LogicalPublicationTest {
         when(store.isEnabled()).thenReturn(true);
         when(store.getConnectionParameters()).thenReturn(binding);
         when(reader.getLayer("kommonitor", name)).thenReturn(layer);
-        when(layer.getEnabled()).thenReturn(true);
+        when(layer.getEnabled()).thenReturn(false);
         when(layer.getDefaultStyle()).thenReturn("polygon");
         when(feature.getNativeName()).thenReturn(name);
+        when(feature.isEnabled()).thenReturn(true);
         var manager = new GeoserverManager(environment().withProperty("ogc.dm.management_base_url", base));
         var identity = new LogicalOgcResource(ResourceTypeEnum.INDICATOR, "indicator", "district", false);
         try (var construction = mockConstruction(GeoServerCatalogClient.class, (rest, context) -> {
@@ -81,7 +82,10 @@ class LogicalPublicationTest {
             binding.put("spatialUnitId", "wrong-district");
             assertNull(manager.getVerifiedLogicalLayerStyle(name, identity));
             binding.put("spatialUnitId", "district");
-            when(layer.getEnabled()).thenReturn(false);
+            when(feature.isEnabled()).thenReturn(false);
+            assertNull(manager.getVerifiedLogicalLayerStyle(name, identity));
+            when(feature.isEnabled()).thenReturn(true);
+            when(store.isEnabled()).thenReturn(false);
             assertNull(manager.getVerifiedLogicalLayerStyle(name, identity));
         }
     }

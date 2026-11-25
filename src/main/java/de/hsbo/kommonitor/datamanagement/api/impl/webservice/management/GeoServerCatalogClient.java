@@ -3,6 +3,7 @@ package de.hsbo.kommonitor.datamanagement.api.impl.webservice.management;
 import it.geosolutions.geoserver.rest.GeoServerRESTManager;
 import it.geosolutions.geoserver.rest.decoder.RESTFeatureType;
 import it.geosolutions.geoserver.rest.decoder.RESTLayer;
+import it.geosolutions.geoserver.rest.decoder.utils.JDOMBuilder;
 
 import java.io.IOException;
 import java.net.URI;
@@ -13,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import org.jdom.Element;
 
 final class GeoServerCatalogClient extends GeoServerRESTManager {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -23,7 +25,17 @@ final class GeoServerCatalogClient extends GeoServerRESTManager {
         super(url, username, password);
     }
 
-    RESTFeatureType getBoundFeatureType(RESTLayer layer, String workspace, String store, String name) {
+    static final class BoundFeatureType extends RESTFeatureType {
+        BoundFeatureType(Element element) {
+            super(element);
+        }
+
+        boolean isEnabled() {
+            return Boolean.parseBoolean(rootElem.getChildText("enabled"));
+        }
+    }
+
+    BoundFeatureType getBoundFeatureType(RESTLayer layer, String workspace, String store, String name) {
         String path = "/rest/workspaces/" + LogicalOgcResource.requireSegment(workspace)
                 + "/datastores/" + LogicalOgcResource.requireSegment(store)
                 + "/featuretypes/" + LogicalOgcResource.requireSegment(name) + ".xml";
@@ -44,8 +56,10 @@ final class GeoServerCatalogClient extends GeoServerRESTManager {
             }
             var response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() != 200) return null;
-            var feature = RESTFeatureType.build(response.body());
-            if (feature == null || !name.equals(feature.getName())) return null;
+            var xml = JDOMBuilder.buildElement(response.body());
+            if (xml == null) return null;
+            var feature = new BoundFeatureType(xml);
+            if (!name.equals(feature.getName())) return null;
             String actualStore = feature.getStoreName();
             return store.equals(actualStore) || (workspace + ":" + store).equals(actualStore) ? feature : null;
         } catch (InterruptedException interrupted) {

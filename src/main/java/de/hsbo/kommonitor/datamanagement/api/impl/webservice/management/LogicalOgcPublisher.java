@@ -184,12 +184,8 @@ final class LogicalOgcPublisher {
         var currentLayer = reader.getLayer(workspace, layer);
         if (currentLayer != null) {
             var feature = manager.getBoundFeatureType(currentLayer, workspace, store, layer);
-            // No automatic adoption or restoration of a direct database/unknown layer.
-            if (feature == null) {
-                GSLayerEncoder disabled = new GSLayerEncoder(); disabled.setEnabled(false);
-                require(publisher.configureLayer(workspace, layer, disabled), "Conflicting OGC layer could not be disabled");
-                throw new IOException("Conflicting OGC layer disabled; explicit catalog migration required");
-            }
+            // An unbound catalog object requires an explicit operator migration.
+            require(feature != null, "Conflicting OGC layer; explicit catalog migration required");
         }
         var existing = reader.getDatastore(workspace, store);
         if (existing != null) {
@@ -227,16 +223,18 @@ final class LogicalOgcPublisher {
             require(publisher.configureLayer(workspace, layer, encodedLayer), "OGC layer activation failed");
             var activeStore = reader.getDatastore(workspace, store);
             var activeLayer = reader.getLayer(workspace, layer);
+            // GeoServer's layer REST representation may omit the feature type's enabled flag.
+            var activeFeature = activeLayer == null ? null : manager.getBoundFeatureType(activeLayer, workspace, store, layer);
             require(activeStore != null && activeStore.isEnabled() && parameters.equals(activeStore.getConnectionParameters())
-                    && activeLayer != null && activeLayer.getEnabled(), "OGC activation verification failed");
+                    && activeFeature != null && activeFeature.isEnabled(), "OGC activation verification failed");
         } catch (Exception failure) {
             if (touched) {
                 // An uncertain REST outcome must remain closed, never restored to PostGIS.
-                GSLayerEncoder disabled = new GSLayerEncoder(); disabled.setEnabled(false);
-                try { require(publisher.configureLayer(workspace, layer, disabled), "OGC cleanup layer disable failed"); }
-                catch (Exception cleanup) { failure.addSuppressed(cleanup); }
                 try { require(manager.getStoreManager().update(workspace,
                         new KommonitorHttpStoreEncoder(store, parameters, false)), "OGC cleanup store disable failed"); }
+                catch (Exception cleanup) { failure.addSuppressed(cleanup); }
+                GSLayerEncoder disabled = new GSLayerEncoder(); disabled.setEnabled(false);
+                try { require(publisher.configureLayer(workspace, layer, disabled), "OGC cleanup layer disable failed"); }
                 catch (Exception cleanup) { failure.addSuppressed(cleanup); }
             }
             throw failure;

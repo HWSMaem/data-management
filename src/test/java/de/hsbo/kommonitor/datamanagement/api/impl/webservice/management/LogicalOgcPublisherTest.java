@@ -97,6 +97,16 @@ class LogicalOgcPublisherTest {
         assertTrue(fixture.storeEnabled); assertTrue(fixture.layerEnabled);
     }
 
+    @Test void activationVerifiesTheFeatureTypeWhenLayerXmlOmitsItsStatus() throws Exception {
+        var fixture = new Catalog();
+        when(fixture.layer.getEnabled()).thenReturn(false);
+        fixture.publish();
+        assertTrue(fixture.storeEnabled);
+        when(fixture.feature.isEnabled()).thenReturn(false);
+        assertThrows(java.io.IOException.class, fixture::publish);
+        assertFalse(fixture.storeEnabled);
+    }
+
     @Test void unreachableCatalogFalseStoreAndMissingStyleAreErrors() throws Exception {
         var fixture = new Catalog(); when(fixture.reader.existsWorkspace("kommonitor")).thenReturn(false);
         assertThrows(Exception.class,fixture::publish); verifyNoInteractions(fixture.stores,fixture.publisher);
@@ -106,13 +116,11 @@ class LogicalOgcPublisherTest {
         assertThrows(Exception.class,fixture::publish); assertFalse(fixture.storeEnabled); assertFalse(fixture.layerEnabled);
     }
 
-    @Test void legacyLayerIsDisabledAndNeverUsedAsFallback() throws Exception {
-        var fixture = new Catalog(); fixture.layerPresent = true;
+    @Test void unboundLegacyLayerRequiresOperatorMigrationBeforeAnyMutation() throws Exception {
+        var fixture = new Catalog(); fixture.layerPresent = true; fixture.layerEnabled = true;
         when(fixture.manager.getBoundFeatureType(fixture.layer, "kommonitor", STORE, LAYER)).thenReturn(null);
         assertThrows(Exception.class,fixture::publish);
-        assertFalse(fixture.layerEnabled);
-        verify(fixture.publisher,never()).publishDBLayer(anyString(),anyString(),any(),any());
-        verifyNoInteractions(fixture.stores);
+        verifyNoInteractions(fixture.publisher, fixture.stores);
     }
 
     @Test void failedActivationRemovalAndVerificationLeaveCatalogClosed() throws Exception {
@@ -270,7 +278,7 @@ class LogicalOgcPublisherTest {
                 exchange.sendResponseHeaders(302, -1);
             } else {
                 String xml = "<featureType><name>" + LAYER + "</name><nativeName>" + LAYER
-                        + "</nativeName><store><name>kommonitor:" + STORE + "</name></store></featureType>";
+                        + "</nativeName><enabled>true</enabled><store><name>kommonitor:" + STORE + "</name></store></featureType>";
                 byte[] body = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 exchange.sendResponseHeaders(200, body.length);
                 exchange.getResponseBody().write(body);
@@ -286,6 +294,7 @@ class LogicalOgcPublisherTest {
             var feature = manager.getBoundFeatureType(validLayer, "kommonitor", STORE, LAYER);
             assertNotNull(feature);
             assertEquals(LAYER, feature.getNativeName());
+            assertTrue(feature.isEnabled());
             assertEquals("kommonitor:" + STORE, feature.getStoreName());
             assertEquals("Basic c3ludGhldGljOnN5bnRoZXRpYw==", authHeader.get());
             assertNull(manager.getBoundFeatureType(catalogLayer(publicOrigin + "/geoserver"
@@ -311,7 +320,7 @@ class LogicalOgcPublisherTest {
         final GeoServerRESTReader reader=mock(GeoServerRESTReader.class);
         final GeoServerRESTPublisher publisher=mock(GeoServerRESTPublisher.class);
         final GeoServerRESTStoreManager stores=mock(GeoServerRESTStoreManager.class);
-        final RESTFeatureType feature=mock(RESTFeatureType.class);
+        final GeoServerCatalogClient.BoundFeatureType feature=mock(GeoServerCatalogClient.BoundFeatureType.class);
         final RESTLayer layer=mock(RESTLayer.class);
         Map<String,String> parameters;
         boolean storeEnabled,layerEnabled,layerPresent,partialFailure;
@@ -330,6 +339,7 @@ class LogicalOgcPublisherTest {
             when(reader.existsFeatureType("kommonitor",STORE,LAYER)).thenAnswer(i -> layerPresent);
             when(manager.getBoundFeatureType(layer, "kommonitor", STORE, LAYER)).thenReturn(feature);
             when(feature.getNativeName()).thenReturn(LAYER);
+            when(feature.isEnabled()).thenReturn(true);
             when(layer.getDefaultStyle()).thenReturn("polygon"); when(layer.getEnabled()).thenAnswer(i -> layerEnabled);
             when(stores.create(eq("kommonitor"),any())).thenAnswer(i -> store(i.getArgument(1)));
             when(stores.update(eq("kommonitor"),any())).thenAnswer(i -> store(i.getArgument(1)));

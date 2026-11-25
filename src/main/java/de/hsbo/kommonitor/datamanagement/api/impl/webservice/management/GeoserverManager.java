@@ -94,9 +94,9 @@ public class GeoserverManager implements OGCWebServiceManager {
             if (!LogicalOgcPublisher.matchesBinding(store.getConnectionParameters(),
                     env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL), layer, resource)) return null;
             var catalogLayer = reader.getLayer(workspace, layer);
-            if (catalogLayer == null || !catalogLayer.getEnabled()) return null;
+            if (catalogLayer == null) return null;
             var feature = manager.getBoundFeatureType(catalogLayer, workspace, storeName, layer);
-            if (feature == null
+            if (feature == null || !feature.isEnabled()
                     || !layer.equals(feature.getNativeName())) return null;
             String style = catalogLayer.getDefaultStyle();
             return LogicalOgcPublisher.isStandardStyle(style) ? style : null;
