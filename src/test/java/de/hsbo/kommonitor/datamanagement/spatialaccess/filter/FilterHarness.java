@@ -3,6 +3,8 @@ package de.hsbo.kommonitor.datamanagement.spatialaccess.filter;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.OrganizationalUnitManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.georesources.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.*;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire;
 import de.hsbo.kommonitor.datamanagement.api.impl.metadata.references.ReferenceManager;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.*;
 import de.hsbo.kommonitor.datamanagement.auth.provider.*;
@@ -53,6 +55,7 @@ final class FilterHarness implements AutoCloseable {
             }
         }
         var ds = new DriverManagerDataSource(url, "b3_fixture", "synthetic-test-only");
+        beans.put(PrivateResultAccess.class, new PrivateResultAccess(ds));
         factory = new LocalContainerEntityManagerFactoryBean();
         factory.setDataSource(ds);
         factory.setPackagesToScan("de.hsbo.kommonitor.datamanagement.api.impl");
@@ -66,6 +69,7 @@ final class FilterHarness implements AutoCloseable {
         var request = new MockHttpServletRequest();
         request.addHeader("Accept", "application/json");
         beans.put(jakarta.servlet.http.HttpServletRequest.class, request);
+        beans.put(PrivateResultWire.class, new PrivateResultWire(request));
         var authFactory = org.mockito.Mockito.mock(AuthInfoProviderFactory.class);
         org.mockito.Mockito.when(authFactory.createAuthInfoProvider()).thenAnswer(i -> provider);
         org.mockito.Mockito.when(authFactory.createAuthInfoProvider(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any())).thenAnswer(i -> provider);
@@ -79,6 +83,7 @@ final class FilterHarness implements AutoCloseable {
         for (Object bean : List.copyOf(beans.values())) wire(bean);
         ReflectionTestUtils.setField(beans.get(ExportServiceRepository.class), "exportServices", Map.of("gpkg", new GeoPackageService()));
         beans.put(IndicatorsMapper.class, construct(IndicatorsMapper.class));
+        wire(beans.get(IndicatorsMapper.class));
         wire(beans.get(IndicatorsManager.class));
         construct(ReferenceManager.class);
         var uri = java.net.URI.create(url.substring(5));

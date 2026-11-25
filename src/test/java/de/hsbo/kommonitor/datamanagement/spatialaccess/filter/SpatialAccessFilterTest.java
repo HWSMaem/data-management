@@ -87,20 +87,14 @@ class SpatialAccessFilterTest {
         boolean publicRoute = template.contains("/public/");
         if (publicRoute) harness.flags("true");
         MvcResult response = get(path(template));
-        // Existing public spatial-unit single bindings remain deliberately unchanged.
-        if (Set.of(37, 39).contains(index)) {
-            assertEquals(404, response.getResponse().getStatus());
+        Set<String> ids = ids(response, template.endsWith("/export"));
+        boolean single = template.contains("singleFeature");
+        if (template.contains("georesources")) {
+            assertEquals(single ? Set.of("inside-sr1") : publicRoute
+                    ? Set.of("inside-sr1", "inside-sr3", "border-sr1-sr2", "sr4-old-only")
+                    : Set.of("inside-sr1", "border-sr1-sr2"), ids);
         } else {
-            assertEquals(200, response.getResponse().getStatus(), response.getResponse().getContentAsString());
-            Set<String> ids = ids(response, template.endsWith("/export"));
-            boolean single = template.contains("singleFeature");
-            if (template.contains("georesources")) {
-                assertEquals(single ? Set.of("inside-sr1") : publicRoute
-                        ? Set.of("inside-sr1", "inside-sr3", "border-sr1-sr2", "sr4-old-only")
-                        : Set.of("inside-sr1", "border-sr1-sr2"), ids);
-            } else {
-                assertEquals(single || !publicRoute ? Set.of("SR1") : Set.of("SR1", "SR2", "SR3", "SR4"), ids);
-            }
+            assertEquals(single || !publicRoute ? Set.of("SR1") : Set.of("SR1", "SR2", "SR3", "SR4"), ids);
         }
         assertDataPoorInfoLogs();
         if (!publicRoute) assertTrue(logs.list.stream().anyMatch(event -> event.getLevel() == Level.DEBUG

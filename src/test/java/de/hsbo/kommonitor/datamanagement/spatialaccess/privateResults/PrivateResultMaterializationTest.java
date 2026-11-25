@@ -2,7 +2,10 @@ package de.hsbo.kommonitor.datamanagement.spatialaccess.privateResults;
 
 import com.fasterxml.jackson.databind.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.*;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource;
+import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
 import de.hsbo.kommonitor.datamanagement.config.JacksonConfig;
+import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import de.hsbo.kommonitor.datamanagement.model.IndicatorPUTInputType;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -27,6 +30,10 @@ class PrivateResultMaterializationTest {
     @Test void actualPrivatePutUsesRealGeoToolsAndRejectsTamperingBeforeAnyValueWrite() throws Exception {
         try(var h=new PrivateResultHarness()) {
             h.start();h.seedPrivateTarget();
+            var ogc = (OGCWebServiceManager) h.beans.get(OGCWebServiceManager.class);
+            var resource = new LogicalOgcResource(ResourceTypeEnum.INDICATOR, "N", "b3-circle", false);
+            when(ogc.logicalPublicationEnabled()).thenReturn(true);
+            when(ogc.publishLogicalLayer(anyString(), anyString(), eq(resource), any())).thenReturn(true);
             var first=h.privateBody("2021-01-01",0,10);
             var response=h.putPrivate(first).getResponse();assertEquals(200,response.getStatus(),response.getContentAsString());
             var second=h.privateBody("2024-01-01",1,11);
@@ -38,10 +45,8 @@ class PrivateResultMaterializationTest {
             assertEquals(409,h.putPrivate(wrong).getResponse().getStatus(),"Same writeId cannot bind changed content");
             var stale=h.privateBody("2024-01-01",1,12);assertEquals(409,h.putPrivate(stale).getResponse().getStatus());
             try(var c=h.database.connection();var s=c.createStatement();var r=s.executeQuery("SELECT state,generation FROM b3_private_result_guard WHERE indicator_id='N'")) {assertTrue(r.next());assertEquals("ACTIVE",r.getString(1));assertEquals(2,r.getLong(2));}
-            var ogc=(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager)h.beans.get(de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager.class);
-            verify(ogc,times(3)).publishLogicalLayer(anyString(),anyString(),
-                    eq(new de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.LogicalOgcResource(
-                            de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum.INDICATOR,"N","b3-circle",false)),any());
+            verify(ogc, times(3)).logicalPublicationEnabled();
+            verify(ogc, times(3)).publishLogicalLayer(anyString(), anyString(), eq(resource), any());
             verifyNoMoreInteractions(ogc);
         }
     }

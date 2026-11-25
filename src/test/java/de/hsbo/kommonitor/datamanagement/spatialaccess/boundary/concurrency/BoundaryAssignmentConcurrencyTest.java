@@ -5,6 +5,12 @@ import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.accesscontrol.spatial.boundary.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.spatialunits.*;
 import de.hsbo.kommonitor.datamanagement.api.impl.indicators.IndicatorsManager;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.joinspatialunits.IndicatorSpatialUnitsRepository;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultTransactions;
+import de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultWire;
+import de.hsbo.kommonitor.datamanagement.api.impl.scripts.ScriptMetadataRepository;
 import de.hsbo.kommonitor.datamanagement.api.impl.webservice.management.OGCWebServiceManager;
 import de.hsbo.kommonitor.datamanagement.config.BoundaryAssignmentStartupSync;
 import de.hsbo.kommonitor.datamanagement.features.management.SpatialFeatureDatabaseHandler;
@@ -14,6 +20,7 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.mock.web.*;
+import javax.sql.DataSource;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.time.Duration;
@@ -94,10 +101,11 @@ class BoundaryAssignmentConcurrencyTest {
         database.start();
         database.migrate(PostgisFixture.ROOT_CHANGELOG);
         factory = new LocalContainerEntityManagerFactoryBean();
-        factory.setDataSource(new AbstractDataSource() {
+        var dataSource = new AbstractDataSource() {
             @Override public Connection getConnection() throws SQLException { return observed(database.connection()); }
             @Override public Connection getConnection(String user, String password) throws SQLException { return getConnection(); }
-        });
+        };
+        factory.setDataSource(dataSource);
         factory.setPackagesToScan("de.hsbo.kommonitor.datamanagement.api.impl");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", "none",
@@ -116,11 +124,17 @@ class BoundaryAssignmentConcurrencyTest {
         context.register(Transactions.class);
         context.registerBean("transactionManager", JpaTransactionManager.class, () -> transactions);
         context.registerBean(EntityManagerFactory.class, () -> emf);
+        context.registerBean(DataSource.class, () -> dataSource);
+        context.getBeanFactory().registerSingleton("privateResultWire", new PrivateResultWire(new MockHttpServletRequest()));
         context.registerBean(SpatialAccessGrantRepository.class, () -> repositories.getRepository(SpatialAccessGrantRepository.class));
         context.registerBean(SpatialUnitsMetadataRepository.class, () -> repositories.getRepository(SpatialUnitsMetadataRepository.class));
         context.registerBean(GeoresourcesMetadataRepository.class, () -> repositories.getRepository(GeoresourcesMetadataRepository.class));
+        context.registerBean(IndicatorSpatialUnitsRepository.class, () -> repositories.getRepository(IndicatorSpatialUnitsRepository.class));
+        context.registerBean(ScriptMetadataRepository.class, () -> repositories.getRepository(ScriptMetadataRepository.class));
         context.getBeanFactory().registerSingleton("organizations", organizations);
-        context.register(SpatialAccessLocks.class, BoundaryAssignmentService.class, SpatialAccessGrantManager.class, BoundaryAssignmentTransactions.class, BoundaryAssignmentUpdater.class, SpatialAccessTargetGuard.class);
+        context.register(SpatialAccessLocks.class, BoundaryAssignmentService.class, SpatialAccessGrantManager.class,
+                BoundaryAssignmentTransactions.class, BoundaryAssignmentUpdater.class, SpatialAccessTargetGuard.class,
+                PrivateResultAccess.class, PrivateResultTransactions.class, PrivateResultSpatialMaintenance.class);
         context.refresh();
         boundaryTransactions = context.getBean(BoundaryAssignmentTransactions.class);
         updater = context.getBean(BoundaryAssignmentUpdater.class);
@@ -173,9 +187,9 @@ class BoundaryAssignmentConcurrencyTest {
                 .featureIds(Set.of("MOVED")), actor);
         var ogc = mock(OGCWebServiceManager.class);
         var indicators = mock(IndicatorsManager.class);
-        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic publication preparation fault"))
-                .when(ogc).logicalPublicationEnabled();
-        if (failure.equals("VIEW")) doThrow(new IllegalStateException("synthetic view fault"))
+        var injected = new IllegalStateException("Synthetic fault at " + failure);
+        if (failure.equals("OGC")) doThrow(injected).when(ogc).logicalPublicationEnabled();
+        if (failure.equals("VIEW")) doThrow(injected)
                 .when(indicators).recreateAllViewsForSpatialUnitById(any());
         var units = spatialManager(ogc, indicators, true);
         try (var features = mockStatic(SpatialFeatureDatabaseHandler.class, call -> {
@@ -184,11 +198,11 @@ class BoundaryAssignmentConcurrencyTest {
             assertTrue(TransactionSynchronizationManager.isSynchronizationActive());
             assertFalse(TransactionSynchronizationManager.getSynchronizations().isEmpty());
             sql("DELETE FROM b3_boundary_social WHERE \"ID\"='INSIDE_G1'");
-            if (failure.equals("PARTIAL")) throw new IllegalStateException("synthetic fault after feature commit");
+            if (failure.equals("PARTIAL")) throw injected;
             return org.mockito.Answers.RETURNS_DEFAULTS.answer(call);
         })) {
             if (failure.equals("NONE")) invokePath(units, path);
-            else assertThrows(Exception.class, () -> invokePath(units, path));
+            else assertSame(injected, assertThrowsExactly(IllegalStateException.class, () -> invokePath(units, path)));
         }
         var expected = new HashSet<>(G1); expected.remove("INSIDE_G1");
         assigned(manager.get(grant.getId(), actor), expected, "AKTUELL");
@@ -196,15 +210,19 @@ class BoundaryAssignmentConcurrencyTest {
         assertEquals(0, count("SELECT count(*) FROM b3_boundary_social WHERE \"ID\"='INSIDE_G1'"));
     }
 
-    @Test void directManagerWithoutTransactionStillRecomputesInFinally() throws Exception {
+    @Test void directManagerWithoutSpringProxyStillRecomputesAfterRollback() throws Exception {
         var grant = manager.create(input("G1"), actor);
         var units = spatialManager(mock(OGCWebServiceManager.class), mock(IndicatorsManager.class), false);
+        var injected = new IllegalStateException("Synthetic fault after feature commit");
         try (var features = mockStatic(SpatialFeatureDatabaseHandler.class, call -> {
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
             sql("DELETE FROM b3_boundary_social WHERE \"ID\"='INSIDE_G1'");
-            throw new IllegalStateException("synthetic partial commit");
+            throw injected;
         })) {
-            assertThrows(Exception.class, () -> units.updateFeatures(new SpatialUnitPUTInputType().isPartialUpdate(true), BoundaryFixture.TARGET));
+            assertSame(injected, assertThrowsExactly(IllegalStateException.class,
+                    () -> units.updateFeatures(new SpatialUnitPUTInputType().isPartialUpdate(true), BoundaryFixture.TARGET)));
         }
+        assertEquals(0, count("SELECT count(*) FROM b3_boundary_social WHERE \"ID\"='INSIDE_G1'"));
         var expected = new HashSet<>(G1); expected.remove("INSIDE_G1");
         assigned(manager.get(grant.getId(), actor), expected, "AKTUELL");
     }
@@ -214,10 +232,9 @@ class BoundaryAssignmentConcurrencyTest {
         var grant = manager.create(input("G1"), actor);
         var ogc = mock(OGCWebServiceManager.class);
         var indicators = mock(IndicatorsManager.class);
-        if (failure.equals("OGC")) doThrow(new IllegalStateException("synthetic publication preparation fault"))
-                .when(ogc).logicalPublicationEnabled();
-        else doThrow(new IllegalStateException("synthetic view fault"))
-                .when(indicators).recreateAllViewsForSpatialUnitById(any());
+        var injected = new IllegalStateException("Synthetic fault at " + failure);
+        if (failure.equals("OGC")) doThrow(injected).when(ogc).logicalPublicationEnabled();
+        else doThrow(injected).when(indicators).recreateAllViewsForSpatialUnitById(any());
         String jdbcUrl;
         try (var connection = database.connection()) { jdbcUrl = connection.getMetaData().getURL(); }
         var address = java.net.URI.create(jdbcUrl.substring(5));
@@ -228,7 +245,8 @@ class BoundaryAssignmentConcurrencyTest {
         try (var helper = mockStatic(de.hsbo.kommonitor.datamanagement.features.management.DatabaseHelperUtil.class)) {
             helper.when(de.hsbo.kommonitor.datamanagement.features.management.DatabaseHelperUtil::getPostGisDataStore).thenReturn(store);
             var units = spatialManager(ogc, indicators, true);
-            assertThrows(Exception.class, () -> units.deleteSingleSpatialUnitFeatureRecordsByFeatureId(BoundaryFixture.TARGET, "INSIDE_G1"));
+            assertSame(injected, assertThrowsExactly(IllegalStateException.class,
+                    () -> units.deleteSingleSpatialUnitFeatureRecordsByFeatureId(BoundaryFixture.TARGET, "INSIDE_G1")));
         } finally { store.dispose(); }
         assertEquals(0, count("SELECT count(*) FROM b3_boundary_social WHERE \"ID\"='INSIDE_G1'"));
         var expected = new HashSet<>(G1); expected.remove("INSIDE_G1");
@@ -506,11 +524,12 @@ class BoundaryAssignmentConcurrencyTest {
 
     private SpatialUnitsManager spatialManager(OGCWebServiceManager ogc, IndicatorsManager indicators, boolean proxied) {
         var units = new SpatialUnitsManager();
-        // This grant/boundary-only fixture has no private-result subsystem.
-        ReflectionTestUtils.setField(units,"privateResults",mock(de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultAccess.class));
-        // Non-proxied legacy scope tests exercise lexical completion only. Real
-        // the global grant lock/r7 acquisition is covered separately with the complete Spring graph.
-        ReflectionTestUtils.setField(units,"spatialAccessLocks",proxied ? locks : mock(SpatialAccessLocks.class));
+        var transactions = context.getBean(JpaTransactionManager.class);
+        ReflectionTestUtils.setField(units, "privateResults", context.getBean(PrivateResultAccess.class));
+        ReflectionTestUtils.setField(units, "spatialMaintenance", context.getBean(PrivateResultSpatialMaintenance.class));
+        ReflectionTestUtils.setField(units, "spatialTransactionManager", transactions);
+        ReflectionTestUtils.setField(units, "authInfoProviderFactory", providers);
+        ReflectionTestUtils.setField(units, "spatialAccessLocks", locks);
         ReflectionTestUtils.setField(units, "boundaryAssignments", context.getBeanProvider(BoundaryAssignmentUpdater.class));
         ReflectionTestUtils.setField(units, "spatialUnitsMetadataRepo", context.getBean(SpatialUnitsMetadataRepository.class));
         ReflectionTestUtils.setField(units, "spatialAccessTargetGuard", context.getBean(SpatialAccessTargetGuard.class));
@@ -519,7 +538,7 @@ class BoundaryAssignmentConcurrencyTest {
         ReflectionTestUtils.setField(units, "spatialUnitHierarchyManager", mock(SpatialUnitHierarchyManager.class));
         if (!proxied) return units;
         var proxy = new ProxyFactory(units); proxy.setProxyTargetClass(true);
-        proxy.addAdvice(new TransactionInterceptor(context.getBean(JpaTransactionManager.class), new AnnotationTransactionAttributeSource()));
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
         return (SpatialUnitsManager) proxy.getProxy();
     }
 
