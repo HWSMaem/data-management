@@ -131,7 +131,7 @@ public class GeoserverManager implements OGCWebServiceManager {
         var manager = initializeGeoserverRestManager();
         var reader = manager.getReader();
         var publisher = manager.getPublisher();
-        if (!reader.existGeoserver()) throw new java.io.IOException("OGC catalog unavailable");
+        if (!reader.existsWorkspace(workspace)) throw new java.io.IOException("Configured OGC workspace unavailable");
         String store = LogicalOgcPublisher.storeName(layer);
         var logicalStore = reader.getDatastore(workspace, store);
         if (logicalStore != null) {

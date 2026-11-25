@@ -76,7 +76,7 @@ class LogicalOgcPublisherTest {
         assertFalse(params.get("nativeSpec").contains("DATE_2020-01-01"));
     }
 
-    @Test void successfulPublicationAndRetryKeepOneStoreAndStableNativeName() throws Exception {
+    @Test void availableWorkspaceSupportsPublicationAndRetryWithoutRestRootProbe() throws Exception {
         var fixture = new Catalog();
         fixture.publish(); fixture.publish();
         assertTrue(fixture.storeEnabled); assertTrue(fixture.layerEnabled);
@@ -95,7 +95,7 @@ class LogicalOgcPublisherTest {
     }
 
     @Test void unreachableCatalogFalseStoreAndMissingStyleAreErrors() throws Exception {
-        var fixture = new Catalog(); when(fixture.reader.existGeoserver()).thenReturn(false);
+        var fixture = new Catalog(); when(fixture.reader.existsWorkspace("kommonitor")).thenReturn(false);
         assertThrows(Exception.class,fixture::publish); verifyNoInteractions(fixture.stores,fixture.publisher);
         fixture = new Catalog(); when(fixture.reader.existsStyle("polygon")).thenReturn(false);
         assertThrows(Exception.class,fixture::publish); verifyNoInteractions(fixture.stores,fixture.publisher);
@@ -176,6 +176,15 @@ class LogicalOgcPublisherTest {
         verifyNoInteractions(fixture.publisher);
     }
 
+    @Test void privateRemovalFailsClosedIfWorkspaceIsUnavailable() throws Exception {
+        var fixture = new Catalog();
+        when(fixture.reader.existsWorkspace("kommonitor")).thenReturn(false);
+        assertThrows(java.io.IOException.class,
+                () -> LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
+        verify(fixture.reader, never()).getDatastores("kommonitor");
+        verifyNoInteractions(fixture.publisher);
+    }
+
     private java.util.concurrent.atomic.AtomicBoolean removalInventory(Catalog fixture) {
         var featurePresent = new java.util.concurrent.atomic.AtomicBoolean(fixture.layerPresent);
         var stores = mock(RESTDataStoreList.class);
@@ -232,7 +241,7 @@ class LogicalOgcPublisherTest {
         boolean storeEnabled,layerEnabled,layerPresent,partialFailure;
         Catalog() throws Exception {
             when(manager.getReader()).thenReturn(reader); when(manager.getPublisher()).thenReturn(publisher); when(manager.getStoreManager()).thenReturn(stores);
-            when(reader.existGeoserver()).thenReturn(true); when(reader.existsWorkspace("kommonitor")).thenReturn(true);
+            when(reader.existsWorkspace("kommonitor")).thenReturn(true);
             var namespace=mock(RESTNamespace.class); when(namespace.getURI()).thenReturn(URI.create(NAMESPACE)); when(reader.getNamespace("kommonitor")).thenReturn(namespace);
             when(reader.existsStyle("polygon")).thenReturn(true);
             when(reader.getDatastore("kommonitor",STORE)).thenAnswer(i -> {

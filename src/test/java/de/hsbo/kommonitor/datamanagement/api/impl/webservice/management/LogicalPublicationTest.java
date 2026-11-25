@@ -88,7 +88,7 @@ class LogicalPublicationTest {
         String store=LogicalOgcPublisher.storeName("stable_layer");
         var decoded=mock(it.geosolutions.geoserver.rest.decoder.RESTDataStore.class);
         when(decoded.getConnectionParameters()).thenReturn(java.util.Map.of("dbtype","kommonitor-http","typeName","stable_layer","resourceType","INDICATOR"));
-        when(reader.existGeoserver()).thenReturn(true);
+        when(reader.existsWorkspace("kommonitor")).thenReturn(true);
         when(reader.getDatastore("kommonitor",store)).thenReturn(decoded);
         when(reader.existsFeatureType("kommonitor",store,"stable_layer")).thenReturn(true);
         when(publisher.unpublishFeatureType("kommonitor",store,"stable_layer")).thenReturn(true);
@@ -100,6 +100,11 @@ class LogicalPublicationTest {
             verify(publisher).removeDatastore("kommonitor",store);
             when(publisher.removeDatastore("kommonitor",store)).thenReturn(false);
             assertThrows(Exception.class,()->new GeoserverManager(environment()).unpublishDbLayer("stable_layer",ResourceTypeEnum.INDICATOR));
+            clearInvocations(publisher);
+            when(reader.existsWorkspace("kommonitor")).thenReturn(false);
+            assertThrows(java.io.IOException.class,
+                    () -> new GeoserverManager(environment()).unpublishDbLayer("stable_layer", ResourceTypeEnum.INDICATOR));
+            verifyNoInteractions(publisher);
         }
     }
 

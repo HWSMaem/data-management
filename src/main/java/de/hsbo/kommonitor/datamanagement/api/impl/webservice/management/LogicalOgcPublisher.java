@@ -63,7 +63,7 @@ final class LogicalOgcPublisher {
         require(resource.resourceType() == ResourceTypeEnum.INDICATOR
                 && !resource.publicResource(), "Private indicator binding required");
         String storeName = storeName(view);
-        require(reader.existGeoserver() && reader.existsWorkspace(workspace), "OGC catalog unavailable");
+        require(reader.existsWorkspace(workspace), "Configured OGC workspace unavailable");
         var stores = reader.getDatastores(workspace);
         var layers = reader.getLayers();
         var features = reader.getFeatureTypes(workspace);
@@ -146,8 +146,8 @@ final class LogicalOgcPublisher {
         LogicalOgcResource.requireSegment(workspace);
         var reader = manager.getReader();
         var publisher = manager.getPublisher();
-        require(reader.existGeoserver(), "OGC catalog unavailable");
-        require(reader.existsWorkspace(workspace), "Configured OGC workspace missing");
+        // GeoServer 3 does not serve the REST root used by existGeoserver().
+        require(reader.existsWorkspace(workspace), "Configured OGC workspace unavailable");
         var namespace = reader.getNamespace(workspace);
         require(namespace != null && namespace.getURI() != null, "Configured OGC namespace missing");
         var parameters = parameters(base, namespace.getURI().toString(), layer, resource, schema);
