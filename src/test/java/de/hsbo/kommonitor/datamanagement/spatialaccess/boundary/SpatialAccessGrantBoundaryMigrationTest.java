@@ -186,18 +186,22 @@ class SpatialAccessGrantBoundaryMigrationTest {
     }
 
     @Test void boundaryRollbackRemovesOnlyItsColumnsAndCanBeAppliedAgain() throws Exception {
-        fixture.migrate(PostgisFixture.ROOT_CHANGELOG);
+        String boundaryChangelog = "db/changelog/kommonitor-changelog-b3-boundary.xml";
+        fixture.migrate(PostgisFixture.LEGACY_CHANGELOG);
+        fixture.migrate("db/changelog/kommonitor-changelog-6.0.0.xml");
+        fixture.migrate("db/changelog/kommonitor-changelog-b3-core.xml");
+        fixture.migrate(boundaryChangelog);
         seedList();
         try (var c = fixture.connection()) {
             var database = DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(c));
-            try (var liquibase = new Liquibase(PostgisFixture.ROOT_CHANGELOG, new ClassLoaderResourceAccessor(), database)) {
+            try (var liquibase = new Liquibase(boundaryChangelog, new ClassLoaderResourceAccessor(), database)) {
                 liquibase.rollback(1, new Contexts(), new LabelExpression());
             }
         }
         assertEquals(0, scalar("SELECT count(*) FROM information_schema.columns WHERE table_name='" + GRANT
                 + "' AND column_name='reference_spatial_unit_id'"));
         assertEquals(1, scalar("SELECT count(*) FROM " + GRANT));
-        fixture.migrate(PostgisFixture.ROOT_CHANGELOG);
+        fixture.migrate(boundaryChangelog);
         assertEquals(1, scalar("SELECT count(*) FROM " + GRANT + " WHERE assignment_status IS NULL"));
     }
 
