@@ -11,6 +11,7 @@ final class KommonitorHttpStoreEncoder extends GSAbstractStoreEncoder {
 
     KommonitorHttpStoreEncoder(String name, Map<String, String> parameters, boolean enabled) {
         super(StoreType.DATASTORES, name);
+        setName(name);
         setType(TYPE);
         setEnabled(enabled);
         Element connection = new Element("connectionParameters");

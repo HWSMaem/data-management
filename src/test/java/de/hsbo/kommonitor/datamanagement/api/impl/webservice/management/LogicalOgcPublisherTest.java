@@ -223,14 +223,20 @@ class LogicalOgcPublisherTest {
             var feature=new GSFeatureTypeEncoder();feature.setName(LAYER);feature.setNativeName(LAYER);feature.setTitle("Title & <safe>");feature.setSRS("EPSG:25832");
             var layer=new GSLayerEncoder();layer.setDefaultStyle("polygon");layer.setEnabled(false);
             assertTrue(manager.getPublisher().publishDBLayer("kommonitor",STORE,feature,layer));
-            assertEquals(3,requests.size());
+            assertTrue(manager.getStoreManager().update("kommonitor", new KommonitorHttpStoreEncoder(STORE, params, true)));
+            assertEquals(4,requests.size());
             assertTrue(requests.get(0).startsWith("POST /geoserver/rest/workspaces/kommonitor/datastores"));
             assertTrue(requests.get(1).contains(STORE+"/featuretypes"));
             assertTrue(requests.get(2).startsWith("PUT /geoserver/rest/layers/"));
             assertTrue(bodies.get(0).contains("kommonitor-http")); assertFalse(bodies.get(0).contains("password"));
+            assertEquals("PUT /geoserver/rest/workspaces/kommonitor/datastores/" + STORE + ".xml", requests.get(3));
+            assertTrue(bodies.get(0).contains("<dataStore>"));
+            assertTrue(bodies.get(0).contains("<name>" + STORE + "</name>"));
             assertTrue(bodies.get(1).contains("<nativeName>"+LAYER+"</nativeName>"));
             assertTrue(bodies.get(1).contains("Title &amp; &lt;safe&gt;"));
             assertTrue(bodies.get(2).contains("<enabled>false</enabled>"));
+            assertTrue(bodies.get(3).contains("<name>" + STORE + "</name>"));
+            assertTrue(bodies.get(3).contains("<enabled>true</enabled>"));
         } finally { server.stop(0); }
     }
 
