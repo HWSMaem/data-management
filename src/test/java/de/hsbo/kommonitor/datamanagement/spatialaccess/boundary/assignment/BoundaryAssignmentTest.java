@@ -252,9 +252,9 @@ class BoundaryAssignmentTest {
         var existing = manager.create(input("G1"), actor);
         sql("ALTER TABLE " + table + " ALTER COLUMN geometry TYPE geometry(Geometry) USING ST_SetSRID(geometry,0)");
         mvc.perform(post(ROOT).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input("G2"))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_SPATIAL_REFERENCE"));
         mvc.perform(put(ROOT + "/" + existing.getId()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input("G2"))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_SPATIAL_REFERENCE"));
         sameGrant(existing, manager.get(existing.getId(), actor));
         recompute(existing.getId());
         assigned(manager.get(existing.getId(), actor), Set.of(), "FEHLER");

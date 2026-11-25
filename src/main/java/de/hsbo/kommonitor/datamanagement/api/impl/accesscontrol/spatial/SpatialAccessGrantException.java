@@ -17,6 +17,10 @@ public class SpatialAccessGrantException extends RuntimeException {
     public static SpatialAccessGrantException invalid() {
         return new SpatialAccessGrantException(HttpStatus.BAD_REQUEST, "INVALID_GRANT", "Die Freigabe enthält unzulässige Angaben.");
     }
+    public static SpatialAccessGrantException invalidSpatialReference() {
+        return new SpatialAccessGrantException(HttpStatus.BAD_REQUEST, "INVALID_SPATIAL_REFERENCE",
+                "Das Koordinatensystem der Raumebene oder des Referenzgebiets ist nicht verwendbar. Bitte die Koordinatenangaben der Raumebene prüfen.");
+    }
     public static SpatialAccessGrantException forbidden() {
         return new SpatialAccessGrantException(HttpStatus.FORBIDDEN, "FORBIDDEN", "Für diesen Vorgang fehlt die Berechtigung.");
     }

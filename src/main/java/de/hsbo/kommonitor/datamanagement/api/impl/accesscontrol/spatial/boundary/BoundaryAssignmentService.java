@@ -53,9 +53,8 @@ public class BoundaryAssignmentService {
         locks.lockTargetRow(target.getDatasetId());
         try (var privateResultLease = privateResults == null ? null : privateResults.writeLock()) {
         Calculation result = calculate(target, reference, referenceFeatureId);
-        if (MISSING.equals(result.status()) || INVALID_SRID.equals(result.status())) {
-            throw SpatialAccessGrantException.invalid();
-        }
+        if (INVALID_SRID.equals(result.status())) throw SpatialAccessGrantException.invalidSpatialReference();
+        if (MISSING.equals(result.status())) throw SpatialAccessGrantException.invalid();
         grant.setReferenceSpatialUnitId(reference.getDatasetId());
         grant.setReferenceFeatureId(referenceFeatureId);
         apply(grant, result);
