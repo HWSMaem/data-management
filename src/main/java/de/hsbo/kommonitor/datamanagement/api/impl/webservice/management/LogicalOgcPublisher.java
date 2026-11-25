@@ -150,6 +150,22 @@ final class LogicalOgcPublisher {
         return style != null && STANDARD_STYLES.contains(style);
     }
 
+    static GSFeatureTypeEncoder featureDefinition(String layer, String title, String nativeCrs) {
+        var feature = new GSFeatureTypeEncoder();
+        feature.setName(layer);
+        feature.setNativeName(layer);
+        feature.setTitle(title);
+        feature.setSRS(nativeCrs);
+        feature.setNativeCRS(nativeCrs);
+        feature.setProjectionPolicy(ProjectionPolicy.NONE);
+        feature.setEnabled(true);
+        // Supply both catalog placeholders so GeoServer does not attempt a datastore
+        // read outside OWS. CatalogProjection supplies authorized bounds at request time.
+        feature.setNativeBoundingBox(0, 0, 0, 0, nativeCrs);
+        feature.setLatLonBoundingBox(0, 0, 0, 0, "EPSG:4326");
+        return feature;
+    }
+
     static void publish(GeoServerRESTManager manager, String base, String workspace,
             String layer, String title, LogicalOgcResource resource, SimpleFeatureType schema) throws Exception {
         // A caller must complete all data transactions and private leases before entering.
@@ -195,11 +211,7 @@ final class LogicalOgcPublisher {
                 require(publisher.unpublishFeatureType(workspace, store, layer), "OGC feature type removal failed");
             if (reader.existsLayer(workspace, layer))
                 require(publisher.removeLayer(workspace, layer), "OGC layer removal failed");
-            GSFeatureTypeEncoder feature = new GSFeatureTypeEncoder();
-            feature.setName(layer); feature.setNativeName(layer); feature.setTitle(title);
-            feature.setSRS(parameters.get("nativeCrs")); feature.setNativeCRS(parameters.get("nativeCrs"));
-            feature.setProjectionPolicy(ProjectionPolicy.NONE);
-            feature.setEnabled(true);
+            var feature = featureDefinition(layer, title, parameters.get("nativeCrs"));
             GSLayerEncoder encodedLayer = new GSLayerEncoder();
             encodedLayer.setDefaultStyle(style); encodedLayer.setEnabled(false);
             require(publisher.publishDBLayer(workspace, store, feature, encodedLayer), "OGC feature type publication failed");

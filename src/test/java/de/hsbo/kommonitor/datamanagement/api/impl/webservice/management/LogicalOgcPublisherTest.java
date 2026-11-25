@@ -4,7 +4,6 @@ import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
 import it.geosolutions.geoserver.rest.*;
 import it.geosolutions.geoserver.rest.decoder.*;
 import it.geosolutions.geoserver.rest.encoder.*;
-import it.geosolutions.geoserver.rest.encoder.feature.GSFeatureTypeEncoder;
 import it.geosolutions.geoserver.rest.manager.GeoServerRESTStoreManager;
 import java.net.URI;
 import java.util.*;
@@ -220,7 +219,7 @@ class LogicalOgcPublisherTest {
             var manager = new GeoServerRESTManager(new java.net.URL("http://127.0.0.1:"+server.getAddress().getPort()+"/geoserver"),"synthetic","synthetic");
             var params=LogicalOgcPublisher.parameters(BASE,NAMESPACE,LAYER,indicator(),schema());
             assertTrue(manager.getStoreManager().create("kommonitor",new KommonitorHttpStoreEncoder(STORE,params,false)));
-            var feature=new GSFeatureTypeEncoder();feature.setName(LAYER);feature.setNativeName(LAYER);feature.setTitle("Title & <safe>");feature.setSRS("EPSG:25832");
+            var feature = LogicalOgcPublisher.featureDefinition(LAYER, "Title & <safe>", params.get("nativeCrs"));
             var layer=new GSLayerEncoder();layer.setDefaultStyle("polygon");layer.setEnabled(false);
             assertTrue(manager.getPublisher().publishDBLayer("kommonitor",STORE,feature,layer));
             assertTrue(manager.getStoreManager().update("kommonitor", new KommonitorHttpStoreEncoder(STORE, params, true)));
@@ -234,6 +233,15 @@ class LogicalOgcPublisherTest {
             assertTrue(bodies.get(0).contains("<name>" + STORE + "</name>"));
             assertTrue(bodies.get(1).contains("<nativeName>"+LAYER+"</nativeName>"));
             assertTrue(bodies.get(1).contains("Title &amp; &lt;safe&gt;"));
+            var featureBody = new org.jdom.input.SAXBuilder().build(new java.io.StringReader(bodies.get(1))).getRootElement();
+            for (var expected : Map.of("nativeBoundingBox", "EPSG:25832", "latLonBoundingBox", "EPSG:4326").entrySet()) {
+                var box = featureBody.getChild(expected.getKey());
+                assertNotNull(box, expected.getKey());
+                assertEquals(expected.getValue(), box.getChildText("crs"));
+                for (String axis : List.of("minx", "miny", "maxx", "maxy")) {
+                    assertEquals("0.0", box.getChildText(axis));
+                }
+            }
             assertTrue(bodies.get(2).contains("<enabled>false</enabled>"));
             assertTrue(bodies.get(3).contains("<name>" + STORE + "</name>"));
             assertTrue(bodies.get(3).contains("<enabled>true</enabled>"));
