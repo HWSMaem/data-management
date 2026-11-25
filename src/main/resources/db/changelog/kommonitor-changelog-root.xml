@@ -8,4 +8,5 @@
     <include file="db/changelog/kommonitor-changelog-b3-core.xml"/>
     <include file="db/changelog/kommonitor-changelog-b3-boundary.xml"/>
     <include file="db/changelog/kommonitor-changelog-b3-private-results.xml"/>
+    <include file="db/changelog/kommonitor-changelog-b3-legacy-srid.xml"/>
 </databaseChangeLog>

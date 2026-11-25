@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet author="kommonitor" id="b3-legacy-srid-repair-1" dbms="postgresql" runInTransaction="true">
+        <comment>One-time repair of legacy geometries with SRID 0. No rollback is provided because the audit does not identify individual changed rows.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $repair$
+DECLARE
+    dataset record;
+    qualified_table text;
+    has_candidates boolean;
+    has_mixed_srids boolean;
+    is_geographic boolean;
+    coordinates_valid boolean;
+    repair_status text;
+    repaired_rows bigint;
+BEGIN
+    CREATE TABLE IF NOT EXISTS public.b3_legacy_srid_repair (
+        dataset_type text NOT NULL,
+        dataset_id text NOT NULL,
+        table_name text,
+        target_srid integer NOT NULL,
+        status text NOT NULL,
+        row_count bigint NOT NULL,
+        recorded_at timestamp with time zone NOT NULL DEFAULT clock_timestamp(),
+        PRIMARY KEY (dataset_type, dataset_id)
+    );
+
+    FOR dataset IN
+        SELECT source.*
+        FROM (
+            SELECT 'SPATIAL_UNIT' AS dataset_type, datasetid, dbtablename, sridepsg
+            FROM public.metadataspatialunits
+            UNION ALL
+            SELECT 'GEORESOURCE', datasetid, dbtablename, sridepsg
+            FROM public.metadatageoresources
+        ) AS source
+        WHERE source.sridepsg IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM public.b3_legacy_srid_repair AS existing
+              WHERE existing.dataset_type = source.dataset_type AND existing.dataset_id = source.datasetid
+          )
+        ORDER BY source.dbtablename, source.dataset_type, source.datasetid
+    LOOP
+        repaired_rows := 0;
+        IF NOT EXISTS (
+            SELECT 1
+            FROM pg_catalog.pg_class AS relation
+            JOIN pg_catalog.pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+            JOIN pg_catalog.pg_attribute AS attribute ON attribute.attrelid = relation.oid
+            WHERE namespace.nspname = 'public' AND relation.relname::text = dataset.dbtablename
+              AND relation.relkind IN ('r', 'p')
+              AND attribute.attname = 'geometry' AND NOT attribute.attisdropped
+        ) THEN
+            repair_status := 'UEBERSPRUNGEN_TABELLE';
+        ELSE
+            qualified_table := format('%I.%I', 'public', dataset.dbtablename);
+            -- Keep the checked rows and table definition stable until commit.
+            EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE', qualified_table);
+            EXECUTE format($query$
+                SELECT EXISTS (SELECT 1 FROM %1$s WHERE geometry IS NOT NULL AND ST_SRID(geometry) = 0),
+                       EXISTS (SELECT 1 FROM %1$s WHERE ST_SRID(geometry) NOT IN (0, $1))
+                $query$, qualified_table)
+                INTO has_candidates, has_mixed_srids USING dataset.sridepsg;
+            IF NOT has_candidates THEN
+                CONTINUE;
+            END IF;
+
+            SELECT coalesce(proj4text LIKE '%+proj=longlat%', false) INTO is_geographic
+            FROM spatial_ref_sys WHERE srid = dataset.sridepsg;
+            IF has_mixed_srids THEN
+                repair_status := 'UEBERSPRUNGEN_GEMISCHT';
+            ELSIF NOT FOUND THEN
+                repair_status := 'UEBERSPRUNGEN_UNBEKANNT';
+            ELSE
+                BEGIN
+                    -- The point check also catches non-finite ordinates that a bounding box can hide.
+                    EXECUTE format($query$
+                        SELECT coalesce(ST_XMin(bounds) >= -180 AND ST_XMax(bounds) <= 180
+                                    AND ST_YMin(bounds) >= -90 AND ST_YMax(bounds) <= 90, $2)
+                           AND coalesce(points_valid, true)
+                        FROM (
+                            SELECT ST_Extent(candidate.geom) AS bounds,
+                                   bool_and(NOT EXISTS (
+                                       SELECT 1 FROM ST_DumpPoints(candidate.geom) AS point
+                                       WHERE NOT (ST_X(point.geom) BETWEEN -180 AND 180
+                                              AND ST_Y(point.geom) BETWEEN -90 AND 90)
+                                   )) AS points_valid
+                            FROM %s AS feature
+                            CROSS JOIN LATERAL (
+                                SELECT CASE WHEN $2 THEN feature.geometry
+                                            ELSE ST_Transform(ST_SetSRID(feature.geometry, $1), 4326) END AS geom
+                                OFFSET 0 -- Evaluate the transformation once per row.
+                            ) AS candidate
+                            WHERE feature.geometry IS NOT NULL AND ST_SRID(feature.geometry) = 0
+                        ) AS extent
+                        $query$, qualified_table)
+                        INTO coordinates_valid USING dataset.sridepsg, is_geographic;
+                EXCEPTION WHEN data_exception OR internal_error OR external_routine_exception THEN
+                    coordinates_valid := false;
+                END;
+
+                IF coordinates_valid THEN
+                    EXECUTE format($query$
+                        UPDATE %s SET geometry = ST_SetSRID(geometry, $1)
+                        WHERE geometry IS NOT NULL AND ST_SRID(geometry) = 0
+                        $query$, qualified_table) USING dataset.sridepsg;
+                    GET DIAGNOSTICS repaired_rows = ROW_COUNT;
+                    repair_status := 'BEREINIGT';
+                ELSE
+                    repair_status := 'UEBERSPRUNGEN_KOORDINATEN';
+                END IF;
+            END IF;
+        END IF;
+
+        INSERT INTO public.b3_legacy_srid_repair (dataset_type, dataset_id, table_name, target_srid, status, row_count)
+        VALUES (dataset.dataset_type, dataset.datasetid, dataset.dbtablename, dataset.sridepsg, repair_status, repaired_rows);
+        RAISE NOTICE 'B3 legacy SRID repair: % %, table %, target SRID %, %, rows %',
+            dataset.dataset_type, dataset.datasetid, dataset.dbtablename, dataset.sridepsg, repair_status, repaired_rows;
+    END LOOP;
+END;
+$repair$;
+        ]]></sql>
+    </changeSet>
+</databaseChangeLog>
