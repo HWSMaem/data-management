@@ -12,6 +12,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.geotools.api.feature.simple.SimpleFeatureType;
 import org.geotools.data.DataUtilities;
 import org.geotools.referencing.CRS;
@@ -20,6 +21,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /** Bounded deterministic catalog reconciliation. No feature read or grant evaluation. */
 final class LogicalOgcPublisher {
+    private static final String POINT_STYLE = "point";
+    private static final String LINE_STYLE = "line";
+    private static final String POLYGON_STYLE = "polygon";
+    private static final String GENERIC_STYLE = "generic";
+    private static final Set<String> STANDARD_STYLES = Set.of(POINT_STYLE, LINE_STYLE, POLYGON_STYLE, GENERIC_STYLE);
+
     private LogicalOgcPublisher() { }
 
     static String storeName(String layer) {
@@ -132,10 +139,15 @@ final class LogicalOgcPublisher {
 
     static String standardStyle(SimpleFeatureType schema) {
         Class<?> geometry = schema.getGeometryDescriptor().getType().getBinding();
-        if (Point.class.isAssignableFrom(geometry) || MultiPoint.class.isAssignableFrom(geometry)) return "point";
-        if (LineString.class.isAssignableFrom(geometry) || MultiLineString.class.isAssignableFrom(geometry)) return "line";
-        if (Polygon.class.isAssignableFrom(geometry) || MultiPolygon.class.isAssignableFrom(geometry)) return "polygon";
+        if (Point.class.isAssignableFrom(geometry) || MultiPoint.class.isAssignableFrom(geometry)) return POINT_STYLE;
+        if (LineString.class.isAssignableFrom(geometry) || MultiLineString.class.isAssignableFrom(geometry)) return LINE_STYLE;
+        if (Polygon.class.isAssignableFrom(geometry) || MultiPolygon.class.isAssignableFrom(geometry)) return POLYGON_STYLE;
+        if (geometry == Geometry.class) return GENERIC_STYLE;
         throw new IllegalArgumentException("No data-independent standard style for native geometry");
+    }
+
+    static boolean isStandardStyle(String style) {
+        return style != null && STANDARD_STYLES.contains(style);
     }
 
     static void publish(GeoServerRESTManager manager, String base, String workspace,

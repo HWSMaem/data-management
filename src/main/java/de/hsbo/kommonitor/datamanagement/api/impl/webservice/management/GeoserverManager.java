@@ -98,7 +98,7 @@ public class GeoserverManager implements OGCWebServiceManager {
             if (feature == null || !storeName.equals(feature.getStoreName())
                     || !layer.equals(feature.getNativeName())) return null;
             String style = catalogLayer.getDefaultStyle();
-            return style != null && java.util.Set.of("point", "line", "polygon").contains(style) ? style : null;
+            return LogicalOgcPublisher.isStandardStyle(style) ? style : null;
         } catch (Exception unavailable) {
             logger.debug("Verified OGC catalog metadata unavailable", unavailable);
             return null;

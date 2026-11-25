@@ -71,6 +71,11 @@ class LogicalPublicationTest {
         try (var construction = mockConstruction(GeoServerRESTManager.class, (rest, context) ->
                 when(rest.getReader()).thenReturn(reader))) {
             assertEquals("polygon", manager.getVerifiedLogicalLayerStyle(name, identity));
+            when(layer.getDefaultStyle()).thenReturn("generic");
+            assertEquals("generic", manager.getVerifiedLogicalLayerStyle(name, identity));
+            when(layer.getDefaultStyle()).thenReturn("custom-style");
+            assertNull(manager.getVerifiedLogicalLayerStyle(name, identity));
+            when(layer.getDefaultStyle()).thenReturn("generic");
             binding.put("publicResource", "true");
             assertNull(manager.getVerifiedLogicalLayerStyle(name, identity));
             binding.put("publicResource", "false");

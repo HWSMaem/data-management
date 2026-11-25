@@ -70,6 +70,10 @@ class LogicalOgcPublisherTest {
             String expected = geometry.contains("Point") ? "point" : geometry.contains("Line") ? "line" : "polygon";
             assertEquals(expected,LogicalOgcPublisher.standardStyle(type));
         }
+        var generic = DataUtilities.createType("native", "*g:Geometry:srid=4326,ID:String");
+        assertEquals("generic", LogicalOgcPublisher.standardStyle(generic));
+        var collection = DataUtilities.createType("native", "*g:GeometryCollection:srid=4326,ID:String");
+        assertThrows(IllegalArgumentException.class, () -> LogicalOgcPublisher.standardStyle(collection));
         var changed = DataUtilities.createType("native", "*geometry:Polygon:srid=25832,ID:String,DATE_2021-01-01:Double");
         var params = LogicalOgcPublisher.parameters(BASE,NAMESPACE,LAYER,indicator(),changed);
         assertTrue(params.get("nativeSpec").contains("DATE_2021-01-01"));
