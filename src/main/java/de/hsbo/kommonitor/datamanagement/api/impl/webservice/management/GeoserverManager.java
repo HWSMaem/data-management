@@ -87,15 +87,16 @@ public class GeoserverManager implements OGCWebServiceManager {
         try {
             String workspace = env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE);
             String storeName = LogicalOgcPublisher.storeName(layer);
-            var reader = initializeGeoserverRestManager().getReader();
+            var manager = initializeGeoserverRestManager();
+            var reader = manager.getReader();
             var store = reader.getDatastore(workspace, storeName);
             if (store == null || !store.isEnabled()) return null;
             if (!LogicalOgcPublisher.matchesBinding(store.getConnectionParameters(),
                     env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL), layer, resource)) return null;
             var catalogLayer = reader.getLayer(workspace, layer);
             if (catalogLayer == null || !catalogLayer.getEnabled()) return null;
-            var feature = reader.getFeatureType(catalogLayer);
-            if (feature == null || !storeName.equals(feature.getStoreName())
+            var feature = manager.getBoundFeatureType(catalogLayer, workspace, storeName, layer);
+            if (feature == null
                     || !layer.equals(feature.getNativeName())) return null;
             String style = catalogLayer.getDefaultStyle();
             return LogicalOgcPublisher.isStandardStyle(style) ? style : null;
@@ -108,7 +109,7 @@ public class GeoserverManager implements OGCWebServiceManager {
     @Override
     public synchronized boolean verifyPrivateResultRemoval(String view, String indicatorId, String spatialUnitId) throws Exception {
         if (!logicalPublicationEnabled()) throw new java.io.IOException("Private OGC catalog is not configured");
-        return LogicalOgcPublisher.verifyPrivateRemoval(initializeGeoserverRestManager().getReader(),
+        return LogicalOgcPublisher.verifyPrivateRemoval(initializeGeoserverRestManager(),
                 env.getRequiredProperty(GeoserverPropertiesConstants.DM_MANAGEMENT_BASE_URL),
                 env.getRequiredProperty(GeoserverPropertiesConstants.WORKSPACE), view,
                 new LogicalOgcResource(ResourceTypeEnum.INDICATOR, indicatorId, spatialUnitId, false));
@@ -150,8 +151,8 @@ public class GeoserverManager implements OGCWebServiceManager {
         }
         var existingLayer = reader.getLayer(workspace, layer);
         if (existingLayer != null) {
-            var feature = reader.getFeatureType(existingLayer);
-            if (feature == null || !store.equals(feature.getStoreName()))
+            var feature = manager.getBoundFeatureType(existingLayer, workspace, store, layer);
+            if (feature == null)
                 throw new java.io.IOException("Conflicting OGC layer binding");
             if (!publisher.removeLayer(workspace, layer)) throw new java.io.IOException("OGC layer removal failed");
         }
@@ -230,15 +231,14 @@ public class GeoserverManager implements OGCWebServiceManager {
 //		return props;
 //	}
 
-	private GeoServerRESTManager initializeGeoserverRestManager() throws MalformedURLException {
+	private GeoServerCatalogClient initializeGeoserverRestManager() throws MalformedURLException {
 		String RESTURL = env.getProperty(GeoserverPropertiesConstants.REST_URL);
 		String RESTUSER = env.getProperty(GeoserverPropertiesConstants.REST_USER);
 		String RESTPW = env.getProperty(GeoserverPropertiesConstants.REST_PASSWORD);
 		
 		logger.debug("Initialize configured GeoServer REST manager");
 
-		GeoServerRESTManager geoserverManager = new GeoServerRESTManager(new URL(RESTURL), RESTUSER, RESTPW);
-		return geoserverManager;
+		return new GeoServerCatalogClient(new URL(RESTURL), RESTUSER, RESTPW);
 	}
 
 

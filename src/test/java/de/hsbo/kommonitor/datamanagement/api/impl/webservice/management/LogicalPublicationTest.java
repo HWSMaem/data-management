@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import it.geosolutions.geoserver.rest.GeoServerRESTManager;
 import it.geosolutions.geoserver.rest.GeoServerRESTReader;
 
 class LogicalPublicationTest {
@@ -24,7 +23,7 @@ class LogicalPublicationTest {
 
     @Test void tableNameAloneCannotAuthorizePublication() {
         var reader = mock(GeoServerRESTReader.class);
-        try (var construction = mockConstruction(GeoServerRESTManager.class, (manager, context) -> {
+        try (var construction = mockConstruction(GeoServerCatalogClient.class, (manager, context) -> {
             when(manager.getReader()).thenReturn(reader);
         })) {
         assertThrows(Exception.class, () -> new GeoserverManager(environment())
@@ -61,15 +60,15 @@ class LogicalPublicationTest {
         when(store.isEnabled()).thenReturn(true);
         when(store.getConnectionParameters()).thenReturn(binding);
         when(reader.getLayer("kommonitor", name)).thenReturn(layer);
-        when(reader.getFeatureType(layer)).thenReturn(feature);
         when(layer.getEnabled()).thenReturn(true);
         when(layer.getDefaultStyle()).thenReturn("polygon");
-        when(feature.getStoreName()).thenReturn(storeName);
         when(feature.getNativeName()).thenReturn(name);
         var manager = new GeoserverManager(environment().withProperty("ogc.dm.management_base_url", base));
         var identity = new LogicalOgcResource(ResourceTypeEnum.INDICATOR, "indicator", "district", false);
-        try (var construction = mockConstruction(GeoServerRESTManager.class, (rest, context) ->
-                when(rest.getReader()).thenReturn(reader))) {
+        try (var construction = mockConstruction(GeoServerCatalogClient.class, (rest, context) -> {
+            when(rest.getReader()).thenReturn(reader);
+            when(rest.getBoundFeatureType(layer, "kommonitor", storeName, name)).thenReturn(feature);
+        })) {
             assertEquals("polygon", manager.getVerifiedLogicalLayerStyle(name, identity));
             when(layer.getDefaultStyle()).thenReturn("generic");
             assertEquals("generic", manager.getVerifiedLogicalLayerStyle(name, identity));
@@ -98,7 +97,7 @@ class LogicalPublicationTest {
         when(reader.existsFeatureType("kommonitor",store,"stable_layer")).thenReturn(true);
         when(publisher.unpublishFeatureType("kommonitor",store,"stable_layer")).thenReturn(true);
         when(publisher.removeDatastore("kommonitor",store)).thenReturn(true);
-        try(var construction=mockConstruction(GeoServerRESTManager.class,(manager,context)->{
+        try(var construction=mockConstruction(GeoServerCatalogClient.class,(manager,context)->{
             when(manager.getReader()).thenReturn(reader);when(manager.getPublisher()).thenReturn(publisher);
         })) {
             assertTrue(new GeoserverManager(environment()).unpublishDbLayer("stable_layer",ResourceTypeEnum.INDICATOR));

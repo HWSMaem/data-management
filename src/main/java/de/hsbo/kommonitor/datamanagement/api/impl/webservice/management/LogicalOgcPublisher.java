@@ -1,9 +1,7 @@
 package de.hsbo.kommonitor.datamanagement.api.impl.webservice.management;
 
 import de.hsbo.kommonitor.datamanagement.features.management.ResourceTypeEnum;
-import it.geosolutions.geoserver.rest.GeoServerRESTManager;
 import it.geosolutions.geoserver.rest.GeoServerRESTPublisher;
-import it.geosolutions.geoserver.rest.GeoServerRESTReader;
 import it.geosolutions.geoserver.rest.encoder.GSLayerEncoder;
 import it.geosolutions.geoserver.rest.encoder.GSResourceEncoder.ProjectionPolicy;
 import it.geosolutions.geoserver.rest.encoder.feature.GSFeatureTypeEncoder;
@@ -45,31 +43,32 @@ final class LogicalOgcPublisher {
 
     private record Removal(String storeName, boolean layer, boolean feature) {}
 
-    static boolean verifyPrivateRemoval(GeoServerRESTReader reader, String base, String workspace, String view,
+    static boolean verifyPrivateRemoval(GeoServerCatalogClient manager, String base, String workspace, String view,
             LogicalOgcResource resource) throws IOException {
-        return inspectPrivateRemoval(reader, base, workspace, view, resource) != null;
+        return inspectPrivateRemoval(manager, base, workspace, view, resource) != null;
     }
 
-    static void removePrivate(GeoServerRESTManager manager, String base, String workspace, String view,
+    static void removePrivate(GeoServerCatalogClient manager, String base, String workspace, String view,
             LogicalOgcResource resource) throws IOException {
         var reader = manager.getReader();
-        var removal = inspectPrivateRemoval(reader, base, workspace, view, resource);
+        var removal = inspectPrivateRemoval(manager, base, workspace, view, resource);
         if (removal == null) return;
         var publisher = manager.getPublisher();
         if (removal.layer()) require(publisher.removeLayer(workspace, view), "Private layer removal failed");
         if (removal.feature() && reader.existsFeatureType(workspace, removal.storeName(), view))
             require(publisher.unpublishFeatureType(workspace, removal.storeName(), view), "Private feature type removal failed");
         require(publisher.removeDatastore(workspace, removal.storeName(), false), "Private datastore removal failed");
-        require(inspectPrivateRemoval(reader, base, workspace, view, resource) == null,
+        require(inspectPrivateRemoval(manager, base, workspace, view, resource) == null,
                 "Private publication remains after removal");
     }
 
-    private static Removal inspectPrivateRemoval(GeoServerRESTReader reader, String base, String workspace, String view,
+    private static Removal inspectPrivateRemoval(GeoServerCatalogClient manager, String base, String workspace, String view,
             LogicalOgcResource resource) throws IOException {
         LogicalOgcResource.requireSegment(workspace);
         require(resource.resourceType() == ResourceTypeEnum.INDICATOR
                 && !resource.publicResource(), "Private indicator binding required");
         String storeName = storeName(view);
+        var reader = manager.getReader();
         require(reader.existsWorkspace(workspace), "Configured OGC workspace unavailable");
         var stores = reader.getDatastores(workspace);
         var layers = reader.getLayers();
@@ -94,8 +93,8 @@ final class LogicalOgcPublisher {
         boolean feature = reader.existsFeatureType(workspace, storeName, view);
         require(feature == featureListed, "Conflicting private feature type binding");
         if (layer != null) {
-            var nativeFeature = reader.getFeatureType(layer);
-            require(feature && nativeFeature != null && storeName.equals(nativeFeature.getStoreName())
+            var nativeFeature = manager.getBoundFeatureType(layer, workspace, storeName, view);
+            require(feature && nativeFeature != null
                     && view.equals(nativeFeature.getNativeName()), "Conflicting private layer binding");
         }
         return new Removal(storeName, layer != null, feature);
@@ -166,7 +165,7 @@ final class LogicalOgcPublisher {
         return feature;
     }
 
-    static void publish(GeoServerRESTManager manager, String base, String workspace,
+    static void publish(GeoServerCatalogClient manager, String base, String workspace,
             String layer, String title, LogicalOgcResource resource, SimpleFeatureType schema) throws Exception {
         // A caller must complete all data transactions and private leases before entering.
         if (TransactionSynchronizationManager.isActualTransactionActive())
@@ -184,9 +183,9 @@ final class LogicalOgcPublisher {
         String store = storeName(layer);
         var currentLayer = reader.getLayer(workspace, layer);
         if (currentLayer != null) {
-            var feature = reader.getFeatureType(currentLayer);
+            var feature = manager.getBoundFeatureType(currentLayer, workspace, store, layer);
             // No automatic adoption or restoration of a direct database/unknown layer.
-            if (feature == null || !store.equals(feature.getStoreName())) {
+            if (feature == null) {
                 GSLayerEncoder disabled = new GSLayerEncoder(); disabled.setEnabled(false);
                 require(publisher.configureLayer(workspace, layer, disabled), "Conflicting OGC layer could not be disabled");
                 throw new IOException("Conflicting OGC layer disabled; explicit catalog migration required");
@@ -218,8 +217,8 @@ final class LogicalOgcPublisher {
             var actualStore = reader.getDatastore(workspace, store);
             require(actualStore != null && parameters.equals(actualStore.getConnectionParameters()), "OGC datastore verification failed");
             var actualLayer = reader.getLayer(workspace, layer);
-            var actualFeature = actualLayer == null ? null : reader.getFeatureType(actualLayer);
-            require(actualFeature != null && store.equals(actualFeature.getStoreName())
+            var actualFeature = actualLayer == null ? null : manager.getBoundFeatureType(actualLayer, workspace, store, layer);
+            require(actualFeature != null
                     && layer.equals(actualFeature.getNativeName()) && style.equals(actualLayer.getDefaultStyle()),
                     "OGC layer verification failed");
             require(manager.getStoreManager().update(workspace, new KommonitorHttpStoreEncoder(store, parameters, true)),

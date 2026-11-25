@@ -108,7 +108,7 @@ class LogicalOgcPublisherTest {
 
     @Test void legacyLayerIsDisabledAndNeverUsedAsFallback() throws Exception {
         var fixture = new Catalog(); fixture.layerPresent = true;
-        when(fixture.feature.getStoreName()).thenReturn("legacy_postgis");
+        when(fixture.manager.getBoundFeatureType(fixture.layer, "kommonitor", STORE, LAYER)).thenReturn(null);
         assertThrows(Exception.class,fixture::publish);
         assertFalse(fixture.layerEnabled);
         verify(fixture.publisher,never()).publishDBLayer(anyString(),anyString(),any(),any());
@@ -149,14 +149,14 @@ class LogicalOgcPublisherTest {
             fixture.parameters = null;
             return true;
         });
-        assertTrue(LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+        assertTrue(LogicalOgcPublisher.verifyPrivateRemoval(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
         clearInvocations(fixture.publisher);
         LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator());
         var order = inOrder(fixture.publisher);
         order.verify(fixture.publisher).removeLayer("kommonitor", LAYER);
         order.verify(fixture.publisher).unpublishFeatureType("kommonitor", STORE, LAYER);
         order.verify(fixture.publisher).removeDatastore("kommonitor", STORE, false);
-        assertFalse(LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+        assertFalse(LogicalOgcPublisher.verifyPrivateRemoval(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
         clearInvocations(fixture.publisher);
         LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator());
         verifyNoInteractions(fixture.publisher);
@@ -175,7 +175,7 @@ class LogicalOgcPublisherTest {
                 () -> LogicalOgcPublisher.removePrivate(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
         when(fixture.reader.getLayers()).thenReturn(null);
         assertThrows(java.io.IOException.class,
-                () -> LogicalOgcPublisher.verifyPrivateRemoval(fixture.reader, BASE, "kommonitor", LAYER, indicator()));
+                () -> LogicalOgcPublisher.verifyPrivateRemoval(fixture.manager, BASE, "kommonitor", LAYER, indicator()));
         verifyNoInteractions(fixture.publisher);
     }
 
@@ -248,8 +248,66 @@ class LogicalOgcPublisherTest {
         } finally { server.stop(0); }
     }
 
+    @Test void featureTypeReadUsesPrivateRestAndChecksTheLayerResourceIdentity() throws Exception {
+        var remoteCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var privateCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var redirect = new java.util.concurrent.atomic.AtomicBoolean();
+        var authHeader = new java.util.concurrent.atomic.AtomicReference<String>();
+        String path = "/rest/workspaces/kommonitor/datastores/" + STORE + "/featuretypes/" + LAYER + ".xml";
+        var privateServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var publicServer = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        String publicOrigin = "http://127.0.0.1:" + publicServer.getAddress().getPort();
+        publicServer.createContext("/", exchange -> {
+            remoteCalls.incrementAndGet();
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        privateServer.createContext("/geoserver" + path, exchange -> {
+            privateCalls.incrementAndGet();
+            authHeader.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            if (redirect.get()) {
+                exchange.getResponseHeaders().set("Location", publicOrigin + "/geoserver" + path);
+                exchange.sendResponseHeaders(302, -1);
+            } else {
+                String xml = "<featureType><name>" + LAYER + "</name><nativeName>" + LAYER
+                        + "</nativeName><store><name>kommonitor:" + STORE + "</name></store></featureType>";
+                byte[] body = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        privateServer.start();
+        publicServer.start();
+        try {
+            var manager = new GeoServerCatalogClient(new java.net.URL("http://127.0.0.1:"
+                    + privateServer.getAddress().getPort() + "/geoserver/"), "synthetic", "synthetic");
+            var validLayer = catalogLayer(publicOrigin + "/public-geoserver" + path);
+            var feature = manager.getBoundFeatureType(validLayer, "kommonitor", STORE, LAYER);
+            assertNotNull(feature);
+            assertEquals(LAYER, feature.getNativeName());
+            assertEquals("kommonitor:" + STORE, feature.getStoreName());
+            assertEquals("Basic c3ludGhldGljOnN5bnRoZXRpYw==", authHeader.get());
+            assertNull(manager.getBoundFeatureType(catalogLayer(publicOrigin + "/geoserver"
+                    + path.replace(STORE, "other_store")), "kommonitor", STORE, LAYER));
+            assertEquals(1, privateCalls.get());
+            redirect.set(true);
+            assertNull(manager.getBoundFeatureType(validLayer, "kommonitor", STORE, LAYER));
+            assertEquals(2, privateCalls.get());
+            assertEquals(0, remoteCalls.get());
+        } finally {
+            privateServer.stop(0);
+            publicServer.stop(0);
+        }
+    }
+
+    private static RESTLayer catalogLayer(String href) {
+        return RESTLayer.build("<layer xmlns:atom=\"http://www.w3.org/2005/Atom\"><name>" + LAYER
+                + "</name><type>VECTOR</type><resource><atom:link href=\"" + href + "\"/></resource></layer>");
+    }
+
     final class Catalog {
-        final GeoServerRESTManager manager=mock(GeoServerRESTManager.class);
+        final GeoServerCatalogClient manager=mock(GeoServerCatalogClient.class);
         final GeoServerRESTReader reader=mock(GeoServerRESTReader.class);
         final GeoServerRESTPublisher publisher=mock(GeoServerRESTPublisher.class);
         final GeoServerRESTStoreManager stores=mock(GeoServerRESTStoreManager.class);
@@ -270,7 +328,8 @@ class LogicalOgcPublisherTest {
             when(reader.getLayer("kommonitor",LAYER)).thenAnswer(i -> layerPresent?layer:null);
             when(reader.existsLayer("kommonitor",LAYER)).thenAnswer(i -> layerPresent);
             when(reader.existsFeatureType("kommonitor",STORE,LAYER)).thenAnswer(i -> layerPresent);
-            when(reader.getFeatureType(layer)).thenReturn(feature); when(feature.getStoreName()).thenReturn(STORE); when(feature.getNativeName()).thenReturn(LAYER);
+            when(manager.getBoundFeatureType(layer, "kommonitor", STORE, LAYER)).thenReturn(feature);
+            when(feature.getNativeName()).thenReturn(LAYER);
             when(layer.getDefaultStyle()).thenReturn("polygon"); when(layer.getEnabled()).thenAnswer(i -> layerEnabled);
             when(stores.create(eq("kommonitor"),any())).thenAnswer(i -> store(i.getArgument(1)));
             when(stores.update(eq("kommonitor"),any())).thenAnswer(i -> store(i.getArgument(1)));
