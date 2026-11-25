@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.8]
+> 25 Nov 2026
+
+### Changed
+
+- [maven-release-plugin] prepare for next development iteration ([727117f](https://github.com/KomMonitor/data-management/commit/727117f72ccb17527f0c4d1db667033d03df0bc4))
+- Raise eclipse-temurin base image ([a8dc159](https://github.com/KomMonitor/data-management/commit/a8dc159644f6b4ad70f4b48d2c195a1e8304fe32))
+
 ## [5.2.7]
 >  5 Nov 2026
 
@@ -16,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Update changelog ([2c1526f](https://github.com/KomMonitor/data-management/commit/2c1526f3624b6482eca134af3c282a03b6f81d4a))
 - Update base image ([e0b46e8](https://github.com/KomMonitor/data-management/commit/e0b46e8e37e1af559b88512e5ef1f5ef81104185))
+- [maven-release-plugin] Update CHANGELOG.md ([498a2fd](https://github.com/KomMonitor/data-management/commit/498a2fda199956866cf1bead723779e5d3892931))
+- [maven-release-plugin] prepare release v5.2.7 ([101ab72](https://github.com/KomMonitor/data-management/commit/101ab72f073523651da2a5f0bc53bc3ad0aafc5e))
 
 ### Removed
 
@@ -1595,7 +1605,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove old files ([820d309](https://github.com/KomMonitor/data-management/commit/820d309a1c58c275179f7c23504e6ec725530b35))
 - Remove TOC as on dockerhub links in TOC do not work properly ([b02c3f5](https://github.com/KomMonitor/data-management/commit/b02c3f5ee590d374ea18866186dca798846f41d3))
 
-[5.2.7]: https://github.com/KomMonitor/data-management/compare/v5.2.6..5.2.7
+[5.2.8]: https://github.com/KomMonitor/data-management/compare/v5.2.7..5.2.8
+[5.2.7]: https://github.com/KomMonitor/data-management/compare/v5.2.6..v5.2.7
 [5.2.6]: https://github.com/KomMonitor/data-management/compare/v5.2.5..v5.2.6
 [5.2.5]: https://github.com/KomMonitor/data-management/compare/v5.2.4..v5.2.5
 [5.2.4]: https://github.com/KomMonitor/data-management/compare/v5.2.3..v5.2.4
