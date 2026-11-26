@@ -19,8 +19,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /** Requirement-derived HTTP checks against real guards, joins, values and PostgreSQL DDL. */
 class PrivateResultSpatialMetadataTest {
     static void prepare(PrivateResultHarness h, String state) throws Exception {
-        var container=(org.testcontainers.postgresql.PostgreSQLContainer)ReflectionTestUtils.getField(h.database,"container");
-        container.withCreateContainerCmdModifier(cmd->cmd.getHostConfig().withMemory(512L*1024*1024).withNanoCPUs(1_000_000_000L));
         h.start();
         if(!state.equals("UNMARKED")) {h.seedPrivateTarget();ok(h.putPrivate(h.privateBody("2021-01-01",0,701)));}
         sql(h,"UPDATE permissions SET permissionlevel=1 WHERE permissionid='b3-spatial-a'");
