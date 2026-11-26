@@ -164,11 +164,8 @@ class PrivateResultCrashRecoveryTest {
     }
     private Process launch(Path directory,String url,String phase,JsonNode body)throws Exception {
         String name=phase+"-"+body.path("privateResult").path("writeId").asText();Path input=directory.resolve(name+".json");Files.writeString(input,body.toString());
-        String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
-        Files.writeString(directory.resolve("classpath.txt"),classpath);
-        Path arguments=directory.resolve(name+".args");
-        Files.writeString(arguments,"-cp\n\""+classpath.replace('\\','/')+"\"\n"+PrivateResultCrashWriter.class.getName()+"\n\""+url+"\"\n"+phase+"\n\""+input.toString().replace('\\','/')+"\"\n");
-        return new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"@"+arguments).redirectErrorStream(true).redirectOutput(directory.resolve(name+".log").toFile()).start();
+        Files.writeString(directory.resolve("classpath.txt"), PrivateResultCrashWriter.testClasspath());
+        return PrivateResultCrashWriter.launch(directory, name, url, phase, input.toString());
     }
     private Map<String,Object> guard(PrivateResultHarness h) {return ((PrivateResultAccess)h.beans.get(PrivateResultAccess.class)).guard("N","b3-circle");}
     private void assertClosed(PrivateResultHarness h) {

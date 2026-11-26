@@ -158,24 +158,17 @@ class PrivateResultGeometryIntegrationTest {
             h.start();h.seedPrivateTarget();ok(h.putPrivate(h.privateBody("2021-01-01",0,814)));
             String url;try(var c=h.database.connection()){url=c.getMetaData().getURL();}
             var directory=java.nio.file.Path.of("target/geometry-recovery");java.nio.file.Files.createDirectories(directory);
-            var crashed=launch(directory,url,phase);
+            var crashed=PrivateResultCrashWriter.launchMaintenance(directory,url,phase);
             assertTrue(crashed.waitFor(40,java.util.concurrent.TimeUnit.SECONDS));assertEquals(phase.equals("geometry-before-write")?45:phase.equals("geometry-after-write")?46:47,crashed.exitValue());
             var access=(PrivateResultAccess)h.beans.get(PrivateResultAccess.class);var guard=access.guard("N","b3-circle");
             assertEquals("BLOCKED",guard.get("state"));assertEquals("SPATIAL_MAINTENANCE",guard.get("error_code"));
             assertEquals(phase.equals("geometry-before-write")?"SR1":"geometry-crash",db(h).queryForObject("SELECT \"NAME\" FROM b3_circle_features WHERE \"ID\"='SR1'",String.class));
-            var restart=launch(directory,url,"restart-read-"+phase);
+            var restart=PrivateResultCrashWriter.launchMaintenance(directory,url,"restart-read-"+phase);
             assertTrue(restart.waitFor(40,java.util.concurrent.TimeUnit.SECONDS));assertEquals(0,restart.exitValue());
             assertTrue(java.nio.file.Files.readString(directory.resolve("restart-read-"+phase+".log")).contains("RESTART_CLOSED=404"));
             assertEquals(guard,access.guard("N","b3-circle"));
         }
     }
-    static Process launch(java.nio.file.Path directory,String url,String phase) throws Exception {
-        String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
-        var arguments=directory.resolve(phase+".args");
-        java.nio.file.Files.writeString(arguments,"-Xmx256m\n-cp\n\""+classpath.replace('\\','/')+"\"\n"+PrivateResultCrashWriter.class.getName()+"\n\""+url+"\"\n"+(phase.startsWith("restart-read")?"restart-read":phase)+"\nunused\n");
-        return new ProcessBuilder(java.nio.file.Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"@"+arguments).redirectErrorStream(true).redirectOutput(directory.resolve(phase+".log").toFile()).start();
-    }
-
     @Test void concurrentGrantAndProducerWaitThenObserveClosedMaintenance() throws Exception {
         var h=new PrivateResultHarness();var workers=java.util.concurrent.Executors.newFixedThreadPool(3);
         var inWriter=new java.util.concurrent.CountDownLatch(1);var releaseWriter=new java.util.concurrent.CountDownLatch(1);

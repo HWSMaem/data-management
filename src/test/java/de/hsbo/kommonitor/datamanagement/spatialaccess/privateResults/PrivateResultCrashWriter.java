@@ -7,10 +7,38 @@ import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.test.util.ReflectionTestUtils;
 import java.nio.file.*;
 import java.math.BigDecimal;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Separate JVM crash fixture. No test hook exists in product code. The interceptor
  * wraps only the actual coordinator's real synchronous GeoTools writer callback. */
 public class PrivateResultCrashWriter {
+    static String testClasspath() {
+        return System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+    }
+
+    static Process launchMaintenance(Path directory, String url, String phase) throws IOException {
+        String mode = phase.startsWith("restart-read") ? "restart-read" : phase;
+        return launch(directory, phase, url, mode, "unused", "-Xmx256m");
+    }
+
+    static Process launch(Path directory, String name, String url, String phase, String input,
+                          String... vmOptions) throws IOException {
+        var options = new ArrayList<>(List.of(vmOptions));
+        options.addAll(List.of("-cp", testClasspath(), PrivateResultCrashWriter.class.getName(), url, phase, input));
+        Path argfile = directory.resolve(name + ".args");
+        Files.write(argfile, options.stream().map(PrivateResultCrashWriter::quoteArgument).toList());
+        String java = ProcessHandle.current().info().command().orElseThrow();
+        return new ProcessBuilder(java, "@" + argfile)
+                .redirectErrorStream(true).redirectOutput(directory.resolve(name + ".log").toFile()).start();
+    }
+
+    private static String quoteArgument(String argument) {
+        return '"' + argument.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r") + '"';
+    }
+
     public static void main(String[] args) throws Exception {
         try(var h=new PrivateResultHarness(args[0])) {
             h.start();h.writerPrincipal();

@@ -35,23 +35,16 @@ class PrivateResultSpatialMaintenanceTest {
             h.start();h.seedPrivateTarget();ok(h.putPrivate(h.privateBody("2021-01-01",0,740)));
             String url;try(var c=h.database.connection()){url=c.getMetaData().getURL();}
             var directory=Path.of("target/private-result-maintenance");Files.createDirectories(directory);
-            var crashed=launch(directory,url,phase);
+            var crashed=PrivateResultCrashWriter.launchMaintenance(directory,url,phase);
             assertTrue(crashed.waitFor(35,TimeUnit.SECONDS));assertEquals(phase.equals("maintenance-before-write")?43:44,crashed.exitValue());
             var guard=((PrivateResultAccess)h.beans.get(PrivateResultAccess.class)).guard("N","b3-circle");
             assertEquals("BLOCKED",guard.get("state"));assertEquals(1,((Number)guard.get("generation")).longValue());assertEquals("SPATIAL_MAINTENANCE",guard.get("error_code"));
             if(phase.equals("maintenance-after-write"))assertEquals("partial-maintenance",db(h).queryForObject("SELECT \"NAME\" FROM b3_circle_features WHERE \"ID\"='SR1'",String.class));
-            var restart=launch(directory,url,"restart-read-"+phase);
+            var restart=PrivateResultCrashWriter.launchMaintenance(directory,url,"restart-read-"+phase);
             assertTrue(restart.waitFor(35,TimeUnit.SECONDS));assertEquals(0,restart.exitValue());
             assertTrue(Files.readString(directory.resolve("restart-read-"+phase+".log")).contains("RESTART_CLOSED=404"));
             assertEquals(guard,((PrivateResultAccess)h.beans.get(PrivateResultAccess.class)).guard("N","b3-circle"));
         }
-    }
-    private static Process launch(Path directory,String url,String phase) throws Exception {
-        String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
-        Path arguments=directory.resolve(phase+".args");
-        String mode=phase.startsWith("restart-read")?"restart-read":phase;
-        Files.writeString(arguments,"-Xmx256m\n-cp\n\""+classpath.replace('\\','/')+"\"\n"+PrivateResultCrashWriter.class.getName()+"\n\""+url+"\"\n"+mode+"\nunused\n");
-        return new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java.exe").toString(),"@"+arguments).redirectErrorStream(true).redirectOutput(directory.resolve(phase+".log").toFile()).start();
     }
     static PrivateResultSpatialMaintenance maintenance(PrivateResultHarness h) throws Exception {
         var locks=new SpatialAccessLocks();ReflectionTestUtils.setField(locks,"entityManager",h.em);
