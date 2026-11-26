@@ -60,7 +60,6 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
     final List<Event> events = new CopyOnWriteArrayList<>();
     final AtomicReference<Gate> gate = new AtomicReference<>();
     final AtomicReference<Gate> completionGate = new AtomicReference<>();
-    final AtomicReference<Gate> featureGate = new AtomicReference<>();
     final ThreadLocal<Boolean> featureWrite = ThreadLocal.withInitial(() -> false);
     final ThreadLocal<Boolean> intermediateGeometry = ThreadLocal.withInitial(() -> false);
     final ExecutorService workers = Executors.newFixedThreadPool(3);
@@ -359,9 +358,6 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
             throw new AssertionError("Legacy publisher must not be called");
         }
         @Override public boolean logicalPublicationEnabled() {
-            Gate selected=featureGate.get();
-            if(selected!=null && selected.thread.equals(Thread.currentThread().getName()) && featureGate.compareAndSet(selected,null))
-                try { selected.await(); } catch(SQLException e) { throw new RuntimeException(e); }
             if (fault == Fault.OGC) throw new InjectedFailure("OGC preparation"); return false;
         }
         @Override public boolean unpublishDbLayer(String table,ResourceTypeEnum type) { return true; }
@@ -519,7 +515,8 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
     }
     @Override public RaceResult race(Race race,int first) throws Exception {
         sql("UPDATE b3_boundary_social SET geometry=ST_MakeEnvelope(7.02,51.06,7.04,51.08,4326) WHERE \"ID\"='MOVED' AND \"validStartDate\"='2023-01-01'");
-        var actor=new GroupBasedAuthInfoProviderFactory().createAuthInfoProvider(SyntheticCircle.token("kreis"),new JwtTokenParser());
+        var token = SyntheticCircle.token("kreis");
+        var actor = new GroupBasedAuthInfoProviderFactory().createAuthInfoProvider(token, new JwtTokenParser());
         var input=new SpatialAccessGrantInput(BoundaryFixture.TARGET,"kommune_a","race")
                 .referenceSpatialUnitId(BoundaryFixture.REFERENCE).referenceFeatureId("G1");
         AtomicReference<UUID> id=new AtomicReference<>();
@@ -533,41 +530,63 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
             if(race==Race.CREATE_VS_WRITE) id.set(manager.create(input,actor).getId());
             else manager.update(id.get(),input,actor);
         };
-        Checked feature=()->write(WritePath.UPDATE_RECORD_ID,Change.MOVE_TO_G2,Fault.NONE);
+        Checked feature = () -> {
+            principal(token);
+            try {
+                write(WritePath.UPDATE_RECORD_ID, Change.MOVE_TO_G2, Fault.NONE);
+            } finally {
+                SecurityContextHolder.clearContext();
+            }
+        };
         Checked update=race==Race.UPDATE_VS_STARTUP ? updater::synchronizeAll : ()->updater.updateFor(BoundaryFixture.TARGET);
         Checked intermediate=()-> { intermediateGeometry.set(true);try {feature.run();}finally {intermediateGeometry.remove();} };
         Checked a=race==Race.TWO_FEATURE_WRITES?(first==0?intermediate:feature):grantWrite;
         Checked b=race==Race.TWO_FEATURE_WRITES?(first==0?feature:intermediate)
                 :race==Race.UPDATE_VS_RECOMPUTE || race==Race.UPDATE_VS_STARTUP?update:feature;
         Future<?> one=submit("suite-first",first==0?a:b),two=null;
-        Gate secondCommitted=null;
+        Gate secondWriter = race == Race.TWO_FEATURE_WRITES ? new Gate("suite-second", "LOCK_G7") : null;
         try {
             assertTrue(held.entered.await(10,TimeUnit.SECONDS),"First contender acquired G7");
-            if(race==Race.TWO_FEATURE_WRITES) {
-                secondCommitted=new Gate("suite-second","FEATURE_COMMITTED");featureGate.set(secondCommitted);
-            }
+            if (secondWriter != null) gate.set(secondWriter);
             two=submit("suite-second",first==0?b:a);
-            if(secondCommitted!=null) assertTrue(secondCommitted.entered.await(10,TimeUnit.SECONDS),"Second actual GeoTools commit completed");
-            else awaitWaiter();
+            awaitWaiter();
             held.release.countDown();
-            if(secondCommitted!=null) secondCommitted.release.countDown();
-            one.get(12,TimeUnit.SECONDS);two.get(12,TimeUnit.SECONDS);
-            boolean moved;
-            try(var c=database.connection();var s=c.createStatement();var r=s.executeQuery("SELECT ST_XMin(geometry)>7.1 FROM b3_boundary_social WHERE \"ID\"='MOVED' ORDER BY \"validStartDate\" DESC LIMIT 1")) {
-                assertTrue(r.next());moved=r.getBoolean(1);
+            if (secondWriter != null) {
+                assertTrue(secondWriter.entered.await(10, TimeUnit.SECONDS), "Second writer acquired G7");
+                assertEquals(7.06, latestMovedX(), 0.00001, "First feature commit is visible before the second update");
+                secondWriter.release.countDown();
             }
-            return new RaceResult(persisted(id.get()),moved,List.copyOf(events),true);
+            one.get(12,TimeUnit.SECONDS);two.get(12,TimeUnit.SECONDS);
+            return new RaceResult(persisted(id.get()), latestMovedX() > 7.1, List.copyOf(events), true);
         } finally {
-            held.release.countDown();if(secondCommitted!=null)secondCommitted.release.countDown();
+            held.release.countDown();
+            if (secondWriter != null) secondWriter.release.countDown();
             one.get(12,TimeUnit.SECONDS);if(two!=null)two.get(12,TimeUnit.SECONDS);
+        }
+    }
+
+    private double latestMovedX() throws SQLException {
+        try (var c = database.connection(); var s = c.createStatement();
+             var r = s.executeQuery("SELECT ST_XMin(geometry) FROM b3_boundary_social WHERE \"ID\"='MOVED' ORDER BY \"validStartDate\" DESC LIMIT 1")) {
+            assertTrue(r.next());
+            return r.getDouble(1);
         }
     }
 
     void awaitWaiter() throws Exception {
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
         while(System.nanoTime()<deadline) {
-            try(var c=database.connection();var s=c.createStatement();var r=s.executeQuery("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event='advisory'")) {
-                assertTrue(r.next());if(r.getInt(1)>0)return;
+            try (var c = database.connection(); var s = c.prepareStatement("""
+                    SELECT EXISTS (SELECT FROM pg_locks WHERE locktype='advisory' AND NOT granted
+                        AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                        AND classid::bigint=? AND objid::bigint=? AND objsubid=1)
+                    """)) {
+                s.setLong(1, SpatialAccessLocks.G7_ADVISORY_LOCK_KEY >>> 32);
+                s.setLong(2, SpatialAccessLocks.G7_ADVISORY_LOCK_KEY & 0xffffffffL);
+                try (var r = s.executeQuery()) {
+                    assertTrue(r.next());
+                    if (r.getBoolean(1)) return;
+                }
             }
             Thread.onSpinWait();
         }
