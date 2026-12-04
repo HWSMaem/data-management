@@ -20,10 +20,10 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * Closed v1 read selector. Collection/values have no feature identifiers; SINGLE_FEATURE requires featureId; SINGLE_FEATURE_RECORD requires both featureId and featureRecordId. RESOURCE is the exact non-feature script/metadata read, with empty parameters and usedRecords. These cross-field checks are mandatory before write in R7-DM.
+ * Closed v1 read selector. Collection/values have no feature identifiers; SINGLE_FEATURE requires featureId; SINGLE_FEATURE_RECORD requires both featureId and featureRecordId. RESOURCE is the exact non-feature script/metadata read, with empty parameters and usedRecords. These cross-field checks are mandatory in Data Management before the write.
  */
 
-@Schema(name = "PrivateResultSelectorInput", description = "Closed v1 read selector. Collection/values have no feature identifiers; SINGLE_FEATURE requires featureId; SINGLE_FEATURE_RECORD requires both featureId and featureRecordId. RESOURCE is the exact non-feature script/metadata read, with empty parameters and usedRecords. These cross-field checks are mandatory before write in R7-DM.")
+@Schema(name = "PrivateResultSelectorInput", description = "Closed v1 read selector. Collection/values have no feature identifiers; SINGLE_FEATURE requires featureId; SINGLE_FEATURE_RECORD requires both featureId and featureRecordId. RESOURCE is the exact non-feature script/metadata read, with empty parameters and usedRecords. These cross-field checks are mandatory in Data Management before the write.")
 @Generated(value = "org.openapitools.codegen.languages.SpringCodegen", comments = "Generator version: 7.23.0")
 public class PrivateResultSelectorInput implements Serializable {
 

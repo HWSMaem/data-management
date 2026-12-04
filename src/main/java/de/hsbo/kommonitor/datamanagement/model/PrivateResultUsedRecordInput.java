@@ -24,10 +24,10 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * Actual used contribution, no source values. featureId is the existing business ID. recordId is the real record key if present, otherwise null; never invent per-cell IDs. Validity and geometry reference dates preserve the actual read, null only when absent. valueTimes lists all actually used value dates; empty for geometry-only reads. Actual interval/date consistency is checked by R7-DM.
+ * Actual used contribution, no source values. featureId is the existing business ID. recordId is the real record key if present, otherwise null; never invent per-cell IDs. Validity and geometry reference dates preserve the actual read, null only when absent. valueTimes lists all actually used value dates; empty for geometry-only reads. Actual interval/date consistency is checked by Data Management.
  */
 
-@Schema(name = "PrivateResultUsedRecordInput", description = "Actual used contribution, no source values. featureId is the existing business ID. recordId is the real record key if present, otherwise null; never invent per-cell IDs. Validity and geometry reference dates preserve the actual read, null only when absent. valueTimes lists all actually used value dates; empty for geometry-only reads. Actual interval/date consistency is checked by R7-DM.")
+@Schema(name = "PrivateResultUsedRecordInput", description = "Actual used contribution, no source values. featureId is the existing business ID. recordId is the real record key if present, otherwise null; never invent per-cell IDs. Validity and geometry reference dates preserve the actual read, null only when absent. valueTimes lists all actually used value dates; empty for geometry-only reads. Actual interval/date consistency is checked by Data Management.")
 @Generated(value = "org.openapitools.codegen.languages.SpringCodegen", comments = "Generator version: 7.23.0")
 public class PrivateResultUsedRecordInput implements Serializable {
 
