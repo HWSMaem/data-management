@@ -44,16 +44,16 @@ public interface SpatialAccessGrantsApi {
      * POST /v1/spatial-access-grants
      *
      * @param spatialAccessGrantInput  (required)
-     * @return Gespeicherter Grant einschließlich Berechnungsergebnis (status code 201)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
-     *         or Verwaltungsrecht oder erforderliches Referenzleserecht fehlt (status code 403)
+     * @return Stored grant including the calculation result (status code 201)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
+     *         or The caller lacks management permission or the required read access to the reference (status code 403)
      */
     @Operation(
         operationId = "addSpatialAccessGrant",
         tags = { "spatial-access-grants" },
         responses = {
-            @ApiResponse(responseCode = "201", description = "Gespeicherter Grant einschließlich Berechnungsergebnis", content = {
+            @ApiResponse(responseCode = "201", description = "Stored grant including the calculation result", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantOverview.class), examples = {
                     @ExampleObject(
                         name = "SpatialAccessGrantOverview",
@@ -62,11 +62,11 @@ public interface SpatialAccessGrantsApi {
                 })
 
             }),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus"),
-            @ApiResponse(responseCode = "403", description = "Verwaltungsrecht oder erforderliches Referenzleserecht fehlt", content = {
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "The caller lacks management permission or the required read access to the reference", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             })
         },
@@ -90,25 +90,25 @@ public interface SpatialAccessGrantsApi {
      * DELETE /v1/spatial-access-grants/{grantId}
      *
      * @param grantId  (required)
-     * @return Gelöscht, kein Antwortkörper (status code 204)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
-     *         or Verwaltungsrecht oder erforderliches Referenzleserecht fehlt (status code 403)
-     *         or Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort (status code 404)
+     * @return Grant deleted. No response body. (status code 204)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
+     *         or The caller lacks management permission or the required read access to the reference (status code 403)
+     *         or An individual lookup returns the same response for a missing grant and one the caller cannot manage (status code 404)
      */
     @Operation(
         operationId = "deleteSpatialAccessGrant",
         tags = { "spatial-access-grants" },
         responses = {
-            @ApiResponse(responseCode = "204", description = "Gelöscht, kein Antwortkörper"),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "204", description = "Grant deleted. No response body."),
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus"),
-            @ApiResponse(responseCode = "403", description = "Verwaltungsrecht oder erforderliches Referenzleserecht fehlt", content = {
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "The caller lacks management permission or the required read access to the reference", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "404", description = "Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort", content = {
+            @ApiResponse(responseCode = "404", description = "An individual lookup returns the same response for a missing grant and one the caller cannot manage", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             })
         },
@@ -131,16 +131,16 @@ public interface SpatialAccessGrantsApi {
      * GET /v1/spatial-access-grants/{grantId}
      *
      * @param grantId  (required)
-     * @return Verwaltbarer Grant (status code 200)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
-     *         or Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort (status code 404)
+     * @return Grant the caller can manage (status code 200)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
+     *         or An individual lookup returns the same response for a missing grant and one the caller cannot manage (status code 404)
      */
     @Operation(
         operationId = "getSpatialAccessGrantById",
         tags = { "spatial-access-grants" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "Verwaltbarer Grant", content = {
+            @ApiResponse(responseCode = "200", description = "Grant the caller can manage", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantOverview.class), examples = {
                     @ExampleObject(
                         name = "SpatialAccessGrantOverview",
@@ -149,11 +149,11 @@ public interface SpatialAccessGrantsApi {
                 })
 
             }),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus"),
-            @ApiResponse(responseCode = "404", description = "Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort", content = {
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials"),
+            @ApiResponse(responseCode = "404", description = "An individual lookup returns the same response for a missing grant and one the caller cannot manage", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             })
         },
@@ -177,21 +177,21 @@ public interface SpatialAccessGrantsApi {
      *
      * @param spatialUnitId  (optional)
      * @param organizationalUnitId  (optional)
-     * @return Ausschließlich verwaltbare Grants, gegebenenfalls leeres Array (status code 200)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
+     * @return Array of grants the caller can manage. May be empty. (status code 200)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
      */
     @Operation(
         operationId = "getSpatialAccessGrants",
         tags = { "spatial-access-grants" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "Ausschließlich verwaltbare Grants, gegebenenfalls leeres Array", content = {
+            @ApiResponse(responseCode = "200", description = "Array of grants the caller can manage. May be empty.", content = {
                 @Content(mediaType = "application/json", array = @ArraySchema(schema = @Schema(implementation = SpatialAccessGrantOverview.class)))
             }),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus")
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials")
         },
         security = {
             @SecurityRequirement(name = "kommonitor-data-access_oauth")
@@ -214,17 +214,17 @@ public interface SpatialAccessGrantsApi {
      *
      * @param grantId  (required)
      * @param spatialAccessGrantInput  (required)
-     * @return Vollständig ersetzte Eingabe, unveränderte Zielebene (status code 200)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
-     *         or Verwaltungsrecht oder erforderliches Referenzleserecht fehlt (status code 403)
-     *         or Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort (status code 404)
+     * @return Input fully replaced. The target spatial unit is unchanged. (status code 200)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
+     *         or The caller lacks management permission or the required read access to the reference (status code 403)
+     *         or An individual lookup returns the same response for a missing grant and one the caller cannot manage (status code 404)
      */
     @Operation(
         operationId = "updateSpatialAccessGrant",
         tags = { "spatial-access-grants" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "Vollständig ersetzte Eingabe, unveränderte Zielebene", content = {
+            @ApiResponse(responseCode = "200", description = "Input fully replaced. The target spatial unit is unchanged.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantOverview.class), examples = {
                     @ExampleObject(
                         name = "SpatialAccessGrantOverview",
@@ -233,14 +233,14 @@ public interface SpatialAccessGrantsApi {
                 })
 
             }),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus"),
-            @ApiResponse(responseCode = "403", description = "Verwaltungsrecht oder erforderliches Referenzleserecht fehlt", content = {
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "The caller lacks management permission or the required read access to the reference", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "404", description = "Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort", content = {
+            @ApiResponse(responseCode = "404", description = "An individual lookup returns the same response for a missing grant and one the caller cannot manage", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             })
         },

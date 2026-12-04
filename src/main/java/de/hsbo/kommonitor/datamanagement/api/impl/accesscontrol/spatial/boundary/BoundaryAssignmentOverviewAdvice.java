@@ -13,7 +13,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 import java.util.Collection;
 import java.util.Set;
 
-/** r6 response projection. Never alter the persisted entity or claim a successful calculation. */
+/** Boundary assignment response projection. Never alter the persisted entity or claim a successful calculation. */
 @RestControllerAdvice(assignableTypes = SpatialAccessGrantsController.class)
 public class BoundaryAssignmentOverviewAdvice implements ResponseBodyAdvice<Object> {
     @Override public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converter) {

@@ -23,10 +23,10 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * Vollständiger Ersatz beim PUT. Die gespeicherte Zielebene bleibt unverändert. Listenmodus enthält featureIds (auch leer), Referenzmodus ausschließlich beide Referenzfelder. Fehlende georesourceIds bedeuten eine leere Liste. Neue Georessourcenverweise müssen sichtbar und verwaltbar sein; unverändert übernommene gespeicherte unsichtbare Georessourcenverweise bleiben gemäß VA4 zulässig. Eine Georessource darf nur an eine Zielebene gebunden sein.
+ * PUT replaces the entire input and retains the stored target spatial unit. List mode specifies featureIds, which may be empty. Reference mode uses both reference fields and omits featureIds. Omitting georesourceIds means an empty list. The caller must be able to see and manage newly referenced georesources. Existing references to georesources the caller cannot see may be retained unchanged. A georesource may be bound to only one target spatial unit.
  */
 
-@Schema(name = "SpatialAccessGrantInput", description = "Vollständiger Ersatz beim PUT. Die gespeicherte Zielebene bleibt unverändert. Listenmodus enthält featureIds (auch leer), Referenzmodus ausschließlich beide Referenzfelder. Fehlende georesourceIds bedeuten eine leere Liste. Neue Georessourcenverweise müssen sichtbar und verwaltbar sein; unverändert übernommene gespeicherte unsichtbare Georessourcenverweise bleiben gemäß VA4 zulässig. Eine Georessource darf nur an eine Zielebene gebunden sein.")
+@Schema(name = "SpatialAccessGrantInput", description = "PUT replaces the entire input and retains the stored target spatial unit. List mode specifies featureIds, which may be empty. Reference mode uses both reference fields and omits featureIds. Omitting georesourceIds means an empty list. The caller must be able to see and manage newly referenced georesources. Existing references to georesources the caller cannot see may be retained unchanged. A georesource may be bound to only one target spatial unit.")
 @Generated(value = "org.openapitools.codegen.languages.SpringCodegen", comments = "Generator version: 7.23.0")
 @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
 public class SpatialAccessGrantInput implements Serializable {
@@ -66,11 +66,11 @@ public class SpatialAccessGrantInput implements Serializable {
   }
 
   /**
-   * Beim Anlegen gesetzt, bei PUT identisch zur gespeicherten Zielebene
+   * Set on creation. A PUT must specify the stored target spatial unit.
    * @return spatialUnitId
    */
   @NotNull @Size(min = 1) 
-  @Schema(name = "spatialUnitId", description = "Beim Anlegen gesetzt, bei PUT identisch zur gespeicherten Zielebene", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "spatialUnitId", description = "Set on creation. A PUT must specify the stored target spatial unit.", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("spatialUnitId")
   public String getSpatialUnitId() {
     return spatialUnitId;

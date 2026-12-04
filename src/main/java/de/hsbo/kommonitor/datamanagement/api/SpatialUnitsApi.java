@@ -278,7 +278,7 @@ public interface SpatialUnitsApi {
      * Delete the features/contents of the selected spatial-unit
      *
      * @param spatialUnitId the unique identifier of the spatial level (required)
-     * @return Zielebene besitzt Freigaben, Löschung abgewiesen (status code 409)
+     * @return Deletion rejected because the target spatial unit still has grants (status code 409)
      *         or OK (status code 200)
      *         or No Content (status code 204)
      *         or API key is missing or invalid (status code 401)
@@ -290,7 +290,7 @@ public interface SpatialUnitsApi {
         description = "Delete the features/contents of the selected spatial-unit",
         tags = { "spatial-units" },
         responses = {
-            @ApiResponse(responseCode = "409", description = "Zielebene besitzt Freigaben, Löschung abgewiesen", content = {
+            @ApiResponse(responseCode = "409", description = "Deletion rejected because the target spatial unit still has grants", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
             @ApiResponse(responseCode = "200", description = "OK"),

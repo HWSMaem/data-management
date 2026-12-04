@@ -116,7 +116,7 @@ final class LogicalOgcPublisher {
         if (epsg == null) throw new IllegalArgumentException("Native CRS requires an EPSG identifier");
         String crs = "EPSG:" + epsg;
         String spec = DataUtilities.encodeType(schema);
-        // O1 reconstructs precisely this descriptor; reject lossy CRS serialization now.
+        // Logical layer publication reconstructs precisely this descriptor; reject lossy CRS serialization now.
         var decoded = DataUtilities.createType(namespace, layer, spec);
         if (decoded.getCoordinateReferenceSystem() == null
                 || !CRS.equalsIgnoreMetadata(CRS.decode(crs), decoded.getCoordinateReferenceSystem()))

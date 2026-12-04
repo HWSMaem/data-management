@@ -70,11 +70,11 @@ public class SpatialAccessGrantError implements Serializable {
   }
 
   /**
-   * Sichere Meldung ohne fremde Ressourcenangaben
+   * Safe message that omits details of other resources
    * @return message
    */
   @NotNull 
-  @Schema(name = "message", description = "Sichere Meldung ohne fremde Ressourcenangaben", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "message", description = "Safe message that omits details of other resources", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("message")
   public String getMessage() {
     return message;

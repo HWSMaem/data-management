@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The global grant lock precedes target-row locks; callers acquire r7 only after their existing locks. */
+/** The global grant lock precedes target-row locks; callers acquire the private-result lock only after their existing locks. */
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
 public class SpatialAccessLocks {

@@ -42,17 +42,17 @@ public interface SpatialAccessGrantPreviewApi {
      *
      * @param spatialUnitId  (required)
      * @param organizationalUnitId  (required)
-     * @return Kanonischer Ein-Gruppen-Kontext ohne Rollen, K4 bis K6 (status code 200)
-     *         or Ungültige Eingabe oder widersprechende Bindung, keine Änderung (status code 400)
-     *         or Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus (status code 401)
-     *         or Verwaltungsrecht oder erforderliches Referenzleserecht fehlt (status code 403)
-     *         or Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort (status code 404)
+     * @return Effective read access in the canonical single-group context without roles (unrestricted, subset or no read access) (status code 200)
+     *         or Invalid input or conflicting binding. No changes were made. (status code 400)
+     *         or The existing authentication mechanism rejected missing or invalid credentials (status code 401)
+     *         or The caller lacks management permission or the required read access to the reference (status code 403)
+     *         or An individual lookup returns the same response for a missing grant and one the caller cannot manage (status code 404)
      */
     @Operation(
         operationId = "getEffectiveSpatialAccessGrant",
         tags = { "spatial-access-grant-preview" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "Kanonischer Ein-Gruppen-Kontext ohne Rollen, K4 bis K6", content = {
+            @ApiResponse(responseCode = "200", description = "Effective read access in the canonical single-group context without roles (unrestricted, subset or no read access)", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantEffectiveType.class), examples = {
                     @ExampleObject(
                         name = "SpatialAccessGrantEffectiveSubset",
@@ -69,14 +69,14 @@ public interface SpatialAccessGrantPreviewApi {
                 })
 
             }),
-            @ApiResponse(responseCode = "400", description = "Ungültige Eingabe oder widersprechende Bindung, keine Änderung", content = {
+            @ApiResponse(responseCode = "400", description = "Invalid input or conflicting binding. No changes were made.", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "401", description = "Anmeldung fehlt oder ist ungültig, vorhandener Sicherheitsmechanismus"),
-            @ApiResponse(responseCode = "403", description = "Verwaltungsrecht oder erforderliches Referenzleserecht fehlt", content = {
+            @ApiResponse(responseCode = "401", description = "The existing authentication mechanism rejected missing or invalid credentials"),
+            @ApiResponse(responseCode = "403", description = "The caller lacks management permission or the required read access to the reference", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             }),
-            @ApiResponse(responseCode = "404", description = "Nicht vorhanden oder beim Einzelabruf nicht verwaltbar, identische Antwort", content = {
+            @ApiResponse(responseCode = "404", description = "An individual lookup returns the same response for a missing grant and one the caller cannot manage", content = {
                 @Content(mediaType = "application/json", schema = @Schema(implementation = SpatialAccessGrantError.class))
             })
         },

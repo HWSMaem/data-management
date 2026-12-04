@@ -120,7 +120,7 @@ class SpatialAccessFilterTest {
     }
 
     @Test void twoAreaSubtractionCaseHidesSum33AndTheBlockedValue22() throws Exception {
-        // Exclusive TD04 variant. Restore all changed fixture rows for subsequent tests.
+        // This two-area case needs exclusive use of the fixture. Restore all changed fixture rows for subsequent tests.
         try (var c = harness.database.connection(); var s = c.createStatement()) {
             s.executeUpdate("DELETE FROM b3_circle_features WHERE \"ID\" IN ('SR3','SR4')");
             s.executeUpdate("DELETE FROM \"b3_population_VALUES\" WHERE \"ID\" IN ('SR3','SR4')");

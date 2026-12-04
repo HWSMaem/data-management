@@ -104,7 +104,7 @@ public class SpatialUnitsManager {
     private static class SpatialWorkException extends RuntimeException { SpatialWorkException(Exception cause) { super(cause); } }
 
     /** The template returns only after physical completion, lease release and Boundary.
-     * No outer r7 lease may span that return and the short independent rebind. */
+     * No outer private-result write lease may span that return and the short independent rebind. */
     private <T> T spatialWrite(String level,SpatialWork<T> work) throws Exception {
         var transaction=new org.springframework.transaction.support.TransactionTemplate(spatialTransactionManager);
         var ticket=new de.hsbo.kommonitor.datamanagement.api.impl.indicators.privateResults.PrivateResultSpatialMaintenance.Ticket[1];
@@ -550,7 +550,7 @@ public class SpatialUnitsManager {
             MetadataSpatialUnitsEntity metadataEntity = spatialUnitsMetadataRepo.findByDatasetId(spatialUnitId);
 
             // Only an effective CRS change alters the stored structural binding.
-            // Description and display-name maintenance retain the existing r7 lease
+            // Description and display-name maintenance retain the existing private-result write lease
             // without blocking or rebuilding a private materialized result.
             BigDecimal requestedSrid = metadata.getMetadata().getSridEPSG();
             boolean crsChanged = requestedSrid != null && requestedSrid.intValue() != metadataEntity.getSridEpsg();

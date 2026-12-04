@@ -58,7 +58,7 @@ public class GeoserverManager implements OGCWebServiceManager {
 		env = environment;
 	}
 
-    /** Old table-only callers cannot express a safe O1 identity. */
+    /** Old table-only callers cannot express a safe logical layer identity. */
     @Override
     @Deprecated
     public boolean publishDbLayerAsOgcService(String table, String title, String style, ResourceTypeEnum type) throws Exception {

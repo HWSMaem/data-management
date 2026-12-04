@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static de.hsbo.kommonitor.datamanagement.spatialaccess.privateResults.PrivateResultRegularPathsTest.*;
 
-/** Actual Spring/JPA/PostGIS exclusion, without manually pre-acquiring the mutation's r7 lease. */
+/** Actual Spring/JPA/PostGIS exclusion, without manually pre-acquiring the mutation's private-result write lease. */
 class PrivateResultLockOrderTest {
     static final UUID GRANT=UUID.fromString("11111111-1111-1111-1111-111111111111");
     static void await(CountDownLatch latch) {

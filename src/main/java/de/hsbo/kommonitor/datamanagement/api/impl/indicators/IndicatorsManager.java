@@ -647,7 +647,7 @@ public class IndicatorsManager {
         }
     }
 
-    /** Maintenance of an existing association must retain its identity, even across mandants. */
+    /** Maintenance of an existing association must retain its identity, even across tenants. */
     private MetadataSpatialUnitsEntity getBoundSpatialUnit(IndicatorSpatialUnitJoinEntity binding) {
         MetadataSpatialUnitsEntity unit = spatialUnitsMetadataRepo.findByDatasetId(binding.getSpatialUnitId());
         if (unit == null) {

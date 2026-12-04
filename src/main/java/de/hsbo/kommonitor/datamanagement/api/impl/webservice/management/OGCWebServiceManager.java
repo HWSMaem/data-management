@@ -33,7 +33,7 @@ public interface OGCWebServiceManager {
         return null;
     }
 
-    /** Internal O1 publication. Call only with the actual native schema after data commit and physical lease release. */
+    /** Internal logical layer publication. Call only with the actual native schema after data commit and physical lease release. */
     default boolean publishLogicalLayer(String layerName, String title, LogicalOgcResource resource,
             org.geotools.api.feature.simple.SimpleFeatureType nativeSchema) throws Exception {
         throw new UnsupportedOperationException("Logical OGC publication is not implemented by this adapter");
