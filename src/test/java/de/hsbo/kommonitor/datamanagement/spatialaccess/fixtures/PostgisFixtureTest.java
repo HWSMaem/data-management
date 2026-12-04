@@ -48,16 +48,23 @@ class PostgisFixtureTest {
         }
     }
 
-    @Test void populatedLegacyDatabaseUpgradesWithoutLosingFeaturesOrRights() throws Exception {
+    @Test void populatedV6DatabaseUpgradesWithoutLosingFeaturesOrRights() throws Exception {
         fixture.migrate(PostgisFixture.LEGACY_CHANGELOG);
+        fixture.migrate("db/changelog/kommonitor-changelog-6.0.0.xml");
         try (Connection c = fixture.connection(); var s = c.createStatement()) {
             s.execute("""
                 INSERT INTO organizationalunits (organizationalunitid,name,contact,keycloakid,ismandant)
                 VALUES ('legacy-owner','legacy-owner','synthetic','00000000-0000-0000-0000-000000000099',true);
                 INSERT INTO metadataspatialunits (datasetid,datasetname,dbtablename,isoutlinelayer,sridepsg,
-                ispublic,owner_organizationalunitid,nextlowerhierarchylevel,nextupperhierarchylevel) VALUES
-                ('legacy-circle','legacy-circle','legacy_features',false,4326,null,'legacy-owner','legacy-parts',null),
-                ('legacy-parts','legacy-parts','legacy_parts',false,4326,false,'legacy-owner',null,'legacy-circle');
+                ispublic,owner_organizationalunitid,mandant_organizationalunitid) VALUES
+                ('legacy-circle','legacy-circle','legacy_features',false,4326,null,'legacy-owner','legacy-owner'),
+                ('legacy-parts','legacy-parts','legacy_parts',false,4326,false,'legacy-owner','legacy-owner');
+                INSERT INTO spatialunithierarchies (id,name,mandant_organizationalunitid)
+                VALUES ('legacy-levels','Synthetic hierarchy','legacy-owner');
+                INSERT INTO spatialunithierarchy_memberships
+                (id,hierarchy_id,spatialunit_datasetid,hierarchylevel,nextlower_spatialunit_datasetid,nextupper_spatialunit_datasetid)
+                VALUES ('member-1','legacy-levels','legacy-circle',1,'legacy-parts',null),
+                       ('member-2','legacy-levels','legacy-parts',2,null,'legacy-circle');
                 INSERT INTO permissions (permissionid,organizationalunit,permissionlevel,permissiontype)
                 VALUES ('legacy-read','legacy-owner',2,'resources');
                 INSERT INTO metadataspatialunits_permissions VALUES ('legacy-circle','legacy-read');

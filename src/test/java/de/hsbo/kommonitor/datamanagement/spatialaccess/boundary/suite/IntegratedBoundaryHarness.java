@@ -232,7 +232,7 @@ public class IntegratedBoundaryHarness implements BoundaryHarness {
     @Override public void reset() throws Exception {
         fault(Fault.NONE); gate.set(null); completionGate.set(null);
         sql("TRUNCATE organizationalunits, gt_pk_metadata, regionalreferencevaluetype CASCADE");
-        sql("DROP TABLE IF EXISTS b3_boundary_municipalities,b3_boundary_social,b3_boundary_social_utm,b3_boundary_gelsenkirchen,"
+        sql("DROP TABLE IF EXISTS b3_boundary_municipalities,b3_boundary_social,b3_boundary_social_utm,b3_boundary_districts,"
                 + "b3_circle_features,\"b3_population_VALUES\",\"b3_rights_VALUES\",\"b3_public_VALUES\",b3_geo_a,b3_geo_unlinked,b3_geo_b,\"b3_suite_VALUES\" CASCADE");
         try (var c = database.connection()) { BoundaryFixture.install(c); }
         // LIKE INCLUDING ALL copies the municipality sequence default. Real delete-all expects

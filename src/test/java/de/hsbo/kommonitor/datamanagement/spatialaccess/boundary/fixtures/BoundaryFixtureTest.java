@@ -37,13 +37,13 @@ class BoundaryFixtureTest {
             assertEquals(4, number(c, """
                 SELECT count(*) FROM metadataspatialunits m JOIN geometry_columns g
                   ON g.f_table_name=m.dbtablename AND g.f_table_schema='public'
-                WHERE m.datasetid IN ('b3-municipalities','b3-social-areas','b3-social-areas-utm','b3-gelsenkirchen')
+                WHERE m.datasetid IN ('b3-municipalities','b3-social-areas','b3-social-areas-utm','b3-districts')
                   AND g.f_geometry_column='geometry' AND g.srid=m.sridepsg
                 """));
             assertEquals(4, number(c, """
                 SELECT count(*) FROM pg_indexes WHERE schemaname='public'
                 AND tablename IN ('b3_boundary_municipalities','b3_boundary_social',
-                                  'b3_boundary_social_utm','b3_boundary_gelsenkirchen')
+                                  'b3_boundary_social_utm','b3_boundary_districts')
                 AND indexdef LIKE '%USING gist (geometry)%'
                 """));
             // The test fixture creates this table directly with SQL and does not promise an index.
@@ -128,15 +128,15 @@ class BoundaryFixtureTest {
         }
     }
 
-    @Test void bothOriginalGelsenkirchenResourcesAreLoadedWithoutLosingTheirCrs() throws Exception {
+    @Test void bothSyntheticDistrictRevisionsAreLoadedWithoutLosingTheirCrs() throws Exception {
         try (var c = database.connection()) {
-            assertEquals(36, number(c, "SELECT count(*) FROM b3_boundary_gelsenkirchen WHERE ST_SRID(geometry)=3044"));
-            assertEquals(17, number(c, "SELECT count(*) FROM (SELECT \"ID\" FROM b3_boundary_gelsenkirchen GROUP BY \"ID\" HAVING count(*)=2) s"));
-            assertEquals(1, number(c, "SELECT count(*) FROM b3_boundary_gelsenkirchen WHERE \"ID\"='ST22' AND \"validEndDate\"='2022-12-31'"));
-            assertEquals(1, number(c, "SELECT count(*) FROM b3_boundary_gelsenkirchen WHERE \"ID\"='source-spatial-unit-666' AND \"NAME\"='source-spatial-unit-666' AND \"validStartDate\"='2023-01-01'"));
-            assertEquals(18, number(c, "SELECT count(*) FROM b3_boundary_gelsenkirchen WHERE \"validStartDate\"='2023-01-01' AND \"validEndDate\" IS NULL"));
+            assertEquals(36, number(c, "SELECT count(*) FROM b3_boundary_districts WHERE ST_SRID(geometry)=3044"));
+            assertEquals(17, number(c, "SELECT count(*) FROM (SELECT \"ID\" FROM b3_boundary_districts GROUP BY \"ID\" HAVING count(*)=2) s"));
+            assertEquals(1, number(c, "SELECT count(*) FROM b3_boundary_districts WHERE \"ID\"='grid-17' AND \"validEndDate\"='2022-12-31'"));
+            assertEquals(1, number(c, "SELECT count(*) FROM b3_boundary_districts WHERE \"ID\"='source-spatial-unit-666' AND \"NAME\"='source-spatial-unit-666' AND \"validStartDate\"='2023-01-01'"));
+            assertEquals(18, number(c, "SELECT count(*) FROM b3_boundary_districts WHERE \"validStartDate\"='2023-01-01' AND \"validEndDate\" IS NULL"));
             assertTrue(number(c, """
-                SELECT count(*) FROM b3_boundary_gelsenkirchen a JOIN b3_boundary_gelsenkirchen b USING ("ID")
+                SELECT count(*) FROM b3_boundary_districts a JOIN b3_boundary_districts b USING ("ID")
                 WHERE a."validStartDate"='2020-01-01' AND b."validStartDate"='2023-01-01'
                 AND NOT ST_Equals(a.geometry,b.geometry)
                 """) > 0, "Updated source must actually differ");

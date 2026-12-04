@@ -1,0 +1,20 @@
+{"type":"FeatureCollection","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::3044"}},"features":[
+{"type":"Feature","properties":{"id":"grid-0","name":"Cell 0"},"geometry":{"type":"Polygon","coordinates":[[[350010,5650000],[350060,5650000],[350060,5650050],[350010,5650050],[350010,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-1","name":"Cell 1"},"geometry":{"type":"Polygon","coordinates":[[[350110,5650000],[350160,5650000],[350160,5650050],[350110,5650050],[350110,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-2","name":"Cell 2"},"geometry":{"type":"Polygon","coordinates":[[[350210,5650000],[350260,5650000],[350260,5650050],[350210,5650050],[350210,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-3","name":"Cell 3"},"geometry":{"type":"Polygon","coordinates":[[[350310,5650000],[350360,5650000],[350360,5650050],[350310,5650050],[350310,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-4","name":"Cell 4"},"geometry":{"type":"Polygon","coordinates":[[[350410,5650000],[350460,5650000],[350460,5650050],[350410,5650050],[350410,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-5","name":"Cell 5"},"geometry":{"type":"Polygon","coordinates":[[[350510,5650000],[350560,5650000],[350560,5650050],[350510,5650050],[350510,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-6","name":"Cell 6"},"geometry":{"type":"Polygon","coordinates":[[[350610,5650000],[350660,5650000],[350660,5650050],[350610,5650050],[350610,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-7","name":"Cell 7"},"geometry":{"type":"Polygon","coordinates":[[[350710,5650000],[350760,5650000],[350760,5650050],[350710,5650050],[350710,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-8","name":"Cell 8"},"geometry":{"type":"Polygon","coordinates":[[[350810,5650000],[350860,5650000],[350860,5650050],[350810,5650050],[350810,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-9","name":"Cell 9"},"geometry":{"type":"Polygon","coordinates":[[[350910,5650000],[350960,5650000],[350960,5650050],[350910,5650050],[350910,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-10","name":"Cell 10"},"geometry":{"type":"Polygon","coordinates":[[[351010,5650000],[351060,5650000],[351060,5650050],[351010,5650050],[351010,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-11","name":"Cell 11"},"geometry":{"type":"Polygon","coordinates":[[[351110,5650000],[351160,5650000],[351160,5650050],[351110,5650050],[351110,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-12","name":"Cell 12"},"geometry":{"type":"Polygon","coordinates":[[[351210,5650000],[351260,5650000],[351260,5650050],[351210,5650050],[351210,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-13","name":"Cell 13"},"geometry":{"type":"Polygon","coordinates":[[[351310,5650000],[351360,5650000],[351360,5650050],[351310,5650050],[351310,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-14","name":"Cell 14"},"geometry":{"type":"Polygon","coordinates":[[[351410,5650000],[351460,5650000],[351460,5650050],[351410,5650050],[351410,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-15","name":"Cell 15"},"geometry":{"type":"Polygon","coordinates":[[[351510,5650000],[351560,5650000],[351560,5650050],[351510,5650050],[351510,5650000]]]}},
+{"type":"Feature","properties":{"id":"grid-16","name":"Cell 16"},"geometry":{"type":"Polygon","coordinates":[[[351610,5650000],[351660,5650000],[351660,5650050],[351610,5650050],[351610,5650000]]]}},
+{"type":"Feature","properties":{"spatialUnitId":666},"geometry":{"type":"Polygon","coordinates":[[[351710,5650000],[351760,5650000],[351760,5650050],[351710,5650050],[351710,5650000]]]}}
+]}
